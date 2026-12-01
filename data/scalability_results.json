@@ -1,0 +1,152 @@
+{
+  "timestamp": "2026-12-02 04:06:03",
+  "config": {
+    "scales_requested": [
+      1000000,
+      5000000,
+      10000000,
+      25000000
+    ],
+    "min_ratings_threshold": 150,
+    "rank": 20,
+    "max_iter": 10,
+    "reg_param": 0.1
+  },
+  "full_25m_curation_stats": {
+    "min_ratings_threshold": 150,
+    "prep_time_sec": 35.09,
+    "bronze_valid_rows": 25000095,
+    "bronze_distinct_users": 162541,
+    "bronze_distinct_movies": 59047,
+    "silver_filtered_rows": 24270600,
+    "silver_distinct_users": 162540,
+    "silver_distinct_movies": 8916,
+    "retained_ratings_pct": 97.08,
+    "removed_movies_pct": 84.9
+  },
+  "spark_als_scalability": [
+    {
+      "scale_label": "1M",
+      "target_rows": 1000000,
+      "actual_rows": 1000000,
+      "distinct_users": 140486,
+      "distinct_movies": 8916,
+      "train_rows": 800382,
+      "test_rows": 199618,
+      "partitions": 8,
+      "train_time_sec": 24.62,
+      "eval_time_sec": 3.1,
+      "total_time_sec": 27.72,
+      "throughput_train_rows_per_sec": 32509.4,
+      "test_rmse": 1.0949,
+      "status": "completed"
+    },
+    {
+      "scale_label": "5M",
+      "target_rows": 5000000,
+      "actual_rows": 5000000,
+      "distinct_users": 159009,
+      "distinct_movies": 8916,
+      "train_rows": 4000787,
+      "test_rows": 999213,
+      "partitions": 16,
+      "train_time_sec": 68.99,
+      "eval_time_sec": 3.05,
+      "total_time_sec": 72.04,
+      "throughput_train_rows_per_sec": 57990.8,
+      "test_rmse": 0.865,
+      "status": "completed"
+    },
+    {
+      "scale_label": "10M",
+      "target_rows": 10000000,
+      "actual_rows": 10000000,
+      "distinct_users": 159208,
+      "distinct_movies": 8916,
+      "train_rows": 7999967,
+      "test_rows": 2000033,
+      "partitions": 16,
+      "train_time_sec": 77.43,
+      "eval_time_sec": 4.31,
+      "total_time_sec": 81.74,
+      "throughput_train_rows_per_sec": 103318.7,
+      "test_rmse": 0.8238,
+      "status": "completed"
+    },
+    {
+      "scale_label": "Full 25M (Filtered)",
+      "target_rows": 24270600,
+      "actual_rows": 24270600,
+      "distinct_users": 162540,
+      "distinct_movies": 8916,
+      "train_rows": 19415674,
+      "test_rows": 4854926,
+      "partitions": 16,
+      "train_time_sec": 182.14,
+      "eval_time_sec": 58.2,
+      "total_time_sec": 240.34,
+      "throughput_train_rows_per_sec": 106597.5,
+      "test_rmse": 0.8087,
+      "status": "completed"
+    }
+  ],
+  "sklearn_svd_scalability": [
+    {
+      "scale_label": "1M",
+      "actual_rows": 1000000,
+      "matrix_shape": [
+        136141,
+        8913
+      ],
+      "matrix_build_sec": 0.08,
+      "fit_time_sec": 1.05,
+      "total_time_sec": 2.96,
+      "peak_python_ram_mb": 112.52,
+      "test_rmse": 1.0374,
+      "status": "completed"
+    },
+    {
+      "scale_label": "5M",
+      "actual_rows": 5000000,
+      "matrix_shape": [
+        162029,
+        8916
+      ],
+      "matrix_build_sec": 0.31,
+      "fit_time_sec": 1.42,
+      "total_time_sec": 4.14,
+      "peak_python_ram_mb": 363.97,
+      "test_rmse": 0.9633,
+      "status": "completed"
+    },
+    {
+      "scale_label": "10M",
+      "actual_rows": 10000000,
+      "matrix_shape": [
+        162535,
+        8916
+      ],
+      "matrix_build_sec": 0.72,
+      "fit_time_sec": 2.5,
+      "total_time_sec": 6.01,
+      "peak_python_ram_mb": 670.08,
+      "test_rmse": 0.9381,
+      "status": "completed"
+    },
+    {
+      "scale_label": "Full 25M (Filtered)",
+      "actual_rows": 24270600,
+      "matrix_shape": [
+        162540,
+        8916
+      ],
+      "matrix_build_sec": 1.84,
+      "fit_time_sec": 5.42,
+      "total_time_sec": 9.43,
+      "peak_python_ram_mb": 1157.12,
+      "test_rmse": 0.8954,
+      "status": "completed"
+    }
+  ],
+  "timestamp_completed": "2026-12-02 04:19:17"
+}

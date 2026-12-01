@@ -1,0 +1,148 @@
+{
+  "timestamp": "2026-12-02 03:33:47",
+  "dataset_info": {
+    "total_silver_records": 911285,
+    "distinct_users": 6746,
+    "distinct_movies": 4448,
+    "train_records": 728892,
+    "test_records": 182393,
+    "relevance_threshold": 4.0,
+    "eval_users_with_relevant_test_items": 6583,
+    "split_note": "Test 20% hoàn toàn độc lập; ParamGridBuilder dùng TrainValidationSplit 80/20 nội bộ trên Train 80%."
+  },
+  "param_grid_search": {
+    "method": "Spark MLlib ParamGridBuilder + TrainValidationSplit (trainRatio=0.8)",
+    "ranks_tested": [
+      10,
+      20,
+      50
+    ],
+    "reg_params_tested": [
+      0.01,
+      0.1,
+      1.0
+    ],
+    "max_iter": 15,
+    "total_grid_time_sec": 241.98,
+    "best_params": {
+      "rank": 50,
+      "reg_param": 0.1,
+      "max_iter": 15
+    },
+    "saved_model_path": "models/als_p1_tuned_model",
+    "validation_results": [
+      {
+        "rank": 50,
+        "reg_param": 0.1,
+        "max_iter": 15,
+        "validation_rmse": 0.8141
+      },
+      {
+        "rank": 20,
+        "reg_param": 0.1,
+        "max_iter": 15,
+        "validation_rmse": 0.8156
+      },
+      {
+        "rank": 10,
+        "reg_param": 0.1,
+        "max_iter": 15,
+        "validation_rmse": 0.8192
+      },
+      {
+        "rank": 10,
+        "reg_param": 0.01,
+        "max_iter": 15,
+        "validation_rmse": 0.8642
+      },
+      {
+        "rank": 20,
+        "reg_param": 0.01,
+        "max_iter": 15,
+        "validation_rmse": 0.9034
+      },
+      {
+        "rank": 50,
+        "reg_param": 0.01,
+        "max_iter": 15,
+        "validation_rmse": 0.9372
+      },
+      {
+        "rank": 10,
+        "reg_param": 1.0,
+        "max_iter": 15,
+        "validation_rmse": 1.3178
+      },
+      {
+        "rank": 20,
+        "reg_param": 1.0,
+        "max_iter": 15,
+        "validation_rmse": 1.3178
+      },
+      {
+        "rank": 50,
+        "reg_param": 1.0,
+        "max_iter": 15,
+        "validation_rmse": 1.3178
+      }
+    ]
+  },
+  "models": {
+    "sklearn_svd_raw": {
+      "model_name": "Scikit-learn TruncatedSVD (Zero-imputed)",
+      "paradigm": "Single-node (Đơn máy)",
+      "rank": 20,
+      "train_time_sec": 0.256,
+      "peak_ram_mb": 11.16,
+      "test_rmse": 2.6898,
+      "evaluated_users": 6583,
+      "precision_at_10": 0.2331,
+      "recall_at_10": 0.2293,
+      "ndcg_at_10": 0.3197,
+      "ranking_gen_sec": 0.459
+    },
+    "sklearn_svd_mean_centered": {
+      "model_name": "Scikit-learn Mean-Centered TruncatedSVD",
+      "paradigm": "Single-node (Đơn máy — Điều chỉnh User Bias)",
+      "rank": 20,
+      "train_time_sec": 0.224,
+      "peak_ram_mb": 17.75,
+      "test_rmse": 0.8917,
+      "evaluated_users": 6583,
+      "precision_at_10": 0.1621,
+      "recall_at_10": 0.1409,
+      "ndcg_at_10": 0.2178,
+      "ranking_gen_sec": 0.555
+    },
+    "spark_als_default": {
+      "model_name": "Apache Spark MLlib ALS (Mặc định: rank=20, λ=0.1)",
+      "paradigm": "Distributed (Hệ phân tán)",
+      "rank": 20,
+      "reg_param": 0.1,
+      "max_iter": 15,
+      "train_time_sec": 15.23,
+      "test_rmse": 0.8091,
+      "rmse_eval_sec": 1.951,
+      "evaluated_users": 6583,
+      "precision_at_10": 0.0309,
+      "recall_at_10": 0.0317,
+      "ndcg_at_10": 0.0335,
+      "ranking_gen_sec": 0.54
+    },
+    "spark_als_tuned": {
+      "model_name": "Apache Spark MLlib ALS (Tối ưu ParamGrid: rank=50, λ=0.1)",
+      "paradigm": "Distributed (Hệ phân tán — ParamGridBuilder)",
+      "rank": 50,
+      "reg_param": 0.1,
+      "max_iter": 15,
+      "grid_search_total_sec": 241.98,
+      "test_rmse": 0.8067,
+      "rmse_eval_sec": 3.687,
+      "evaluated_users": 6583,
+      "precision_at_10": 0.0372,
+      "recall_at_10": 0.0381,
+      "ndcg_at_10": 0.0412,
+      "ranking_gen_sec": 0.923
+    }
+  }
+}
