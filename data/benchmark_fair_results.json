@@ -1,0 +1,96 @@
+{
+  "metadata": {
+    "timestamp": "2026-12-01 20:06:44",
+    "mode": "full25m",
+    "description": "Full MovieLens 25M (ratings.csv gốc vs Parquet Snappy cùng số dòng & cột)",
+    "runs_per_query": 3,
+    "warmup_enabled": true,
+    "target_partition_year": 2018,
+    "conversion_time_sec": 37.4,
+    "row_count_verified_equal": true,
+    "row_count": 25000095
+  },
+  "storage": {
+    "csv_size_mb": 646.84,
+    "parquet_data_size_mb": 149.12,
+    "parquet_total_dir_mb": 150.29,
+    "saved_percentage": 76.95,
+    "compression_ratio": 4.34
+  },
+  "query_count": {
+    "description": "Full Scan & Count (cùng số dòng)",
+    "rows": 25000095,
+    "csv_median_sec": 2.756,
+    "csv_mean_sec": 2.612,
+    "csv_runs_sec": [
+      2.8618,
+      2.7562,
+      2.2167
+    ],
+    "parquet_median_sec": 0.852,
+    "parquet_mean_sec": 0.944,
+    "parquet_runs_sec": [
+      0.4561,
+      0.8519,
+      1.5244
+    ],
+    "speedup_median": 3.23
+  },
+  "query_aggregation": {
+    "description": "Column Pruning: GroupBy movieId (avg & count rating)",
+    "csv_median_sec": 7.311,
+    "csv_mean_sec": 7.319,
+    "csv_runs_sec": [
+      7.6504,
+      7.3111,
+      6.995
+    ],
+    "parquet_median_sec": 2.192,
+    "parquet_mean_sec": 2.004,
+    "parquet_runs_sec": [
+      2.3136,
+      2.1918,
+      1.5073
+    ],
+    "speedup_median": 3.34
+  },
+  "query_predicate_pushdown": {
+    "description": "Predicate Pushdown & Column Pruning: Filter rating >= 4.5",
+    "matched_rows": 5813013,
+    "csv_median_sec": 5.281,
+    "csv_mean_sec": 5.311,
+    "csv_runs_sec": [
+      5.5973,
+      5.2806,
+      5.0563
+    ],
+    "parquet_median_sec": 0.418,
+    "parquet_mean_sec": 0.441,
+    "parquet_runs_sec": [
+      0.5225,
+      0.4178,
+      0.384
+    ],
+    "speedup_median": 12.63
+  },
+  "query_partition_pruning": {
+    "description": "Partition Pruning thực sự: Filter rating_year == 2018",
+    "target_year": 2018,
+    "matched_rows": 1310810,
+    "csv_median_sec": 9.433,
+    "csv_mean_sec": 9.623,
+    "csv_runs_sec": [
+      9.4328,
+      9.2741,
+      10.1611
+    ],
+    "parquet_median_sec": 0.218,
+    "parquet_mean_sec": 0.217,
+    "parquet_runs_sec": [
+      0.2003,
+      0.2326,
+      0.2179
+    ],
+    "speedup_median": 43.27
+  }
+}

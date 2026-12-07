@@ -1,0 +1,161 @@
+{
+  "status": "active",
+  "engine": "Apache Spark Structured Streaming (Speed Layer)",
+  "updated_at": "2026-12-01 20:49:51 UTC",
+  "batch_id": 2,
+  "processing_ms": 1967.7,
+  "config": {
+    "watermark": "10 minutes",
+    "window_duration": "10 minutes",
+    "slide_duration": "2 minutes",
+    "trigger": "availableNow",
+    "validation_rules": "userId > 0, movieId > 0, 0.5 <= rating <= 5.0, non-null",
+    "sink_parquet": "data/gold_streaming/trending_movies.parquet"
+  },
+  "current_window": {
+    "window_start": "2026-12-01 20:44:00",
+    "window_end": "2026-12-01 20:54:00",
+    "total_events": 1764,
+    "active_movies": 831,
+    "mean_rating": 3.51
+  },
+  "top_movies": [
+    {
+      "rank": 1,
+      "movie_id": 1196,
+      "title": "Star Wars: Episode V - The Empire Strikes Back",
+      "year": 1980,
+      "genres": "Action, Adventure, Sci-Fi",
+      "rating_count": 56,
+      "avg_rating": 4.07
+    },
+    {
+      "rank": 2,
+      "movie_id": 527,
+      "title": "Schindler's List",
+      "year": 1993,
+      "genres": "Drama, War",
+      "rating_count": 52,
+      "avg_rating": 4.32
+    },
+    {
+      "rank": 3,
+      "movie_id": 2959,
+      "title": "Fight Club",
+      "year": 1999,
+      "genres": "Action, Crime, Drama, Thriller",
+      "rating_count": 51,
+      "avg_rating": 4.42
+    },
+    {
+      "rank": 4,
+      "movie_id": 50,
+      "title": "Usual Suspects, The",
+      "year": 1995,
+      "genres": "Crime, Mystery, Thriller",
+      "rating_count": 51,
+      "avg_rating": 4.31
+    },
+    {
+      "rank": 5,
+      "movie_id": 2571,
+      "title": "Matrix, The",
+      "year": 1999,
+      "genres": "Action, Sci-Fi, Thriller",
+      "rating_count": 51,
+      "avg_rating": 4.31
+    },
+    {
+      "rank": 6,
+      "movie_id": 356,
+      "title": "Forrest Gump",
+      "year": 1994,
+      "genres": "Comedy, Drama, Romance, War",
+      "rating_count": 46,
+      "avg_rating": 4.07
+    },
+    {
+      "rank": 7,
+      "movie_id": 589,
+      "title": "Terminator 2: Judgment Day",
+      "year": 1991,
+      "genres": "Action, Sci-Fi",
+      "rating_count": 46,
+      "avg_rating": 4.05
+    },
+    {
+      "rank": 8,
+      "movie_id": 480,
+      "title": "Jurassic Park",
+      "year": 1993,
+      "genres": "Action, Adventure, Sci-Fi, Thriller",
+      "rating_count": 46,
+      "avg_rating": 3.55
+    },
+    {
+      "rank": 9,
+      "movie_id": 260,
+      "title": "Star Wars: Episode IV - A New Hope",
+      "year": 1977,
+      "genres": "Action, Adventure, Sci-Fi",
+      "rating_count": 41,
+      "avg_rating": 4.1
+    },
+    {
+      "rank": 10,
+      "movie_id": 110,
+      "title": "Braveheart",
+      "year": 1995,
+      "genres": "Action, Drama, War",
+      "rating_count": 38,
+      "avg_rating": 4.0
+    },
+    {
+      "rank": 11,
+      "movie_id": 593,
+      "title": "Silence of the Lambs, The",
+      "year": 1991,
+      "genres": "Crime, Horror, Thriller",
+      "rating_count": 37,
+      "avg_rating": 4.04
+    },
+    {
+      "rank": 12,
+      "movie_id": 318,
+      "title": "Shawshank Redemption, The",
+      "year": 1994,
+      "genres": "Crime, Drama",
+      "rating_count": 36,
+      "avg_rating": 4.39
+    }
+  ],
+  "batch_history": [
+    {
+      "batch_id": 0,
+      "processed_at": "2026-12-01 20:49:45 UTC",
+      "window_end": "2026-12-01 20:54:00",
+      "events_in_window": 588,
+      "active_movies": 342,
+      "processing_ms": 5137.2,
+      "top_movie": "Forrest Gump"
+    },
+    {
+      "batch_id": 1,
+      "processed_at": "2026-12-01 20:49:49 UTC",
+      "window_end": "2026-12-01 20:54:00",
+      "events_in_window": 1176,
+      "active_movies": 606,
+      "processing_ms": 2210.0,
+      "top_movie": "Forrest Gump"
+    },
+    {
+      "batch_id": 2,
+      "processed_at": "2026-12-01 20:49:51 UTC",
+      "window_end": "2026-12-01 20:54:00",
+      "events_in_window": 1764,
+      "active_movies": 831,
+      "processing_ms": 1967.7,
+      "top_movie": "Star Wars: Episode V - The Empire Strikes Back"
+    }
+  ]
+}
