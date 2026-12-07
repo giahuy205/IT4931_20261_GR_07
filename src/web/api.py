@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from src.web.als_folding_in import get_folding_in_engine
+from src.web.als_folding_in import MODEL_DIR, get_folding_in_engine
 from src.web.onboarding_and_streaming import (
     filter_frame_by_excluded_genres,
     list_available_genres,
@@ -21,6 +21,7 @@ from src.web.onboarding_and_streaming import (
     save_user_preferences,
     select_onboarding_movies,
 )
+from src.web.parquet_loader import read_parquet_for_web, warm_web_caches_via_spark
 
 ROOT = Path(__file__).resolve().parents[2]
 SILVER = ROOT / "data" / "silver"
@@ -67,7 +68,26 @@ def data() -> dict[str, Any]:
     movies_path, ratings_path = SILVER / "movies_cleaned.parquet", SILVER / "ratings_cleaned.parquet"
     if not movies_path.exists() or not ratings_path.exists() or not GOLD.exists():
         raise RuntimeError("Thiếu Silver/Gold; hãy chạy pipeline Quickstart trước.")
-    movies = pd.read_parquet(movies_path)
+    try:
+        movies = pd.read_parquet(movies_path)
+        ratings = pd.read_parquet(ratings_path, columns=["userId", "movieId", "rating", "timestamp"])
+        gold = pd.read_parquet(GOLD)
+    except ImportError:
+        # Khởi tạo đệm bằng 1 SparkSession duy nhất nếu pyarrow/fastparquet bị chặn DLL
+        warm_web_caches_via_spark([
+            ("movies_cleaned", movies_path, None),
+            ("ratings_cleaned", ratings_path, ["userId", "movieId", "rating", "timestamp"]),
+            ("user_recommendations_top10", GOLD, None),
+            ("als_item_factors", MODEL_DIR / "itemFactors", ["id", "features"]),
+        ])
+        movies = read_parquet_for_web(movies_path, cache_name="movies_cleaned")
+        ratings = read_parquet_for_web(
+            ratings_path,
+            columns=["userId", "movieId", "rating", "timestamp"],
+            cache_name="ratings_cleaned",
+        )
+        gold = read_parquet_for_web(GOLD, cache_name="user_recommendations_top10")
+
     title = "clean_title" if "clean_title" in movies else "title"
     genre = "genre_array" if "genre_array" in movies else "genres"
     movies = movies[["movieId", title, "year", genre]].copy()
@@ -83,12 +103,10 @@ def data() -> dict[str, Any]:
             return str(value)
 
     movies["genres"] = movies["genres"].apply(genre_text)
-    ratings = pd.read_parquet(ratings_path, columns=["userId", "movieId", "rating", "timestamp"])
     stats = ratings.groupby("movieId").rating.agg(["mean", "count"]).reset_index()
     prior = float(ratings.rating.mean())
     stats["score"] = (stats["mean"] * stats["count"] + 30 * prior) / (stats["count"] + 30)
     catalog = movies.merge(stats, on="movieId", how="left").fillna({"mean": 0, "count": 0, "score": 0})
-    gold = pd.read_parquet(GOLD)
     return {"movies": movies, "ratings": ratings, "catalog": catalog, "gold": gold,
             "gold_users": set(map(int, gold.userId.unique())), "max_id": int(ratings.userId.max())}
 

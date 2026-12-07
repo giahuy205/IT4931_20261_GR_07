@@ -27,6 +27,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from src.web.parquet_loader import read_parquet_for_web
+
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = ROOT / "models" / "als_best_model"
 COMPARISON_JSON = ROOT / "data" / "model_comparison_results.json"
@@ -63,7 +65,11 @@ class ALSFoldingInEngine:
         if not item_factors_dir.exists():
             return
 
-        df = pd.read_parquet(item_factors_dir, columns=["id", "features"])
+        df = read_parquet_for_web(
+            item_factors_dir,
+            columns=["id", "features"],
+            cache_name="als_item_factors",
+        )
         if df.empty:
             return
 

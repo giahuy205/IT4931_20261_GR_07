@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import streamlit as st
+import streamlit.components.v1 as components
 
 # Cấu hình giao diện Streamlit
 st.set_page_config(
@@ -123,6 +124,13 @@ st.markdown(
     /* Bo góc và giãn khoảng cách khối thông tin */
     .stAlert {
         font-size: 1.1rem !important;
+    }
+    /* Ẩn hoàn toàn iframe hỗ trợ auto-scroll để không tạo khoảng trắng */
+    iframe[title="streamlit.components.v1.html"],
+    iframe[title="st.iframe"] {
+        display: none !important;
+        height: 0px !important;
+        border: none !important;
     }
     </style>
     """,
@@ -301,6 +309,102 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "5. Demo Gợi ý Phim",
     "6. Tiến độ & Kế hoạch",
 ])
+
+# Tự động cuộn trang đến đầu thanh Tab khi người dùng chuyển Tab (không lướt lên phần header thành viên)
+scroll_to_top_js = """
+<script>
+(function() {
+    function scrollToTabTop() {
+        function doScroll(doc) {
+            if (!doc) return;
+            const tabsEl = doc.querySelector('[data-testid="stTabs"]');
+            if (!tabsEl) return;
+            const rect = tabsEl.getBoundingClientRect();
+            // Chỉ cuộn nếu người dùng đã cuộn xuống dưới qua phần đầu của Tab
+            if (rect.top < -5) {
+                tabsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+                setTimeout(function() {
+                    const r = tabsEl.getBoundingClientRect();
+                    if (Math.abs(r.top) > 10) {
+                        const containers = [
+                            doc.defaultView || window,
+                            doc.documentElement,
+                            doc.body,
+                            doc.querySelector('[data-testid="stAppViewContainer"]'),
+                            doc.querySelector('[data-testid="stMain"]'),
+                            doc.querySelector('section.main')
+                        ];
+                        containers.forEach(function(c) {
+                            try {
+                                if (c.scrollTop !== undefined && c.scrollTop > 0) {
+                                    c.scrollTo({ top: c.scrollTop + r.top, behavior: 'smooth' });
+                                } else if (c.scrollY !== undefined && c.scrollY > 0) {
+                                    c.scrollTo({ top: c.scrollY + r.top, behavior: 'smooth' });
+                                }
+                            } catch(err) {}
+                        });
+                    }
+                }, 50);
+            }
+        }
+
+        try {
+            doScroll(document);
+        } catch(e) {}
+        try {
+            if (window.parent && window.parent.document) {
+                doScroll(window.parent.document);
+            }
+        } catch(e) {}
+    }
+
+    function attachListeners(doc) {
+        if (!doc) return;
+        if (!doc._tabScrollListenerAttached) {
+            doc._tabScrollListenerAttached = true;
+            doc.addEventListener('click', function(e) {
+                const tabBtn = e.target.closest('[role="tab"], button[data-baseweb="tab"], [data-testid="stTab"]');
+                if (tabBtn) {
+                    scrollToTabTop();
+                    setTimeout(scrollToTabTop, 40);
+                    setTimeout(scrollToTabTop, 120);
+                }
+            }, true);
+
+            const tablist = doc.querySelector('[role="tablist"], [data-baseweb="tab-list"]');
+            if (tablist) {
+                const observer = new MutationObserver(function(mutations) {
+                    for (let i = 0; i < mutations.length; i++) {
+                        const m = mutations[i];
+                        if (m.type === 'attributes' && m.attributeName === 'aria-selected') {
+                            if (m.target.getAttribute('aria-selected') === 'true') {
+                                scrollToTabTop();
+                                setTimeout(scrollToTabTop, 50);
+                            }
+                        }
+                    }
+                });
+                observer.observe(tablist, { attributes: true, subtree: true });
+            }
+        }
+    }
+
+    attachListeners(document);
+    try {
+        if (window.parent && window.parent.document) {
+            attachListeners(window.parent.document);
+        }
+    } catch(e) {}
+})();
+</script>
+"""
+
+try:
+    st.html(scroll_to_top_js, unsafe_allow_javascript=True)
+except Exception:
+    pass
+components.html(scroll_to_top_js, height=0, width=0)
 
 # ==========================================
 # TAB 1: BỐI CẢNH & MỤC TIÊU & NGUỒN DỮ LIỆU
