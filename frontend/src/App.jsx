@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const STORAGE_KEY = 'phimmoi-user';
+
+const SAMPLE_PROFILES = [
+  { user_id: 1, name: 'Người dùng #1', tag: 'Drama • Comedy', bg: 'linear-gradient(135deg, #e50914, #831010)' },
+  { user_id: 12, name: 'Người dùng #12', tag: 'Action • Sci-Fi', bg: 'linear-gradient(135deg, #2563eb, #1e3a8a)' },
+  { user_id: 42, name: 'Người dùng #42', tag: 'Classic • Thriller', bg: 'linear-gradient(135deg, #059669, #064e3b)' },
+];
 
 async function call(path, options = {}) {
   const response = await fetch(API + path, {
@@ -8,234 +15,320 @@ async function call(path, options = {}) {
     ...options,
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || 'Đã xảy ra lỗi khi kết nối máy chủ API.');
+  if (!response.ok) throw new Error(body.detail || 'Không kết nối được tới máy chủ API.');
   return body;
 }
 
 const readSession = () => {
   try {
-    return JSON.parse(localStorage.getItem('reelmate-user') || 'null');
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
   } catch {
     return null;
   }
 };
 
-const SOURCE_LABELS = {
-  spark_als: {
-    eyebrow: 'APACHE SPARK MLLIB ALS • TẦNG GOLD (BATCH)',
-    title: 'Danh sách phim gợi ý cá nhân hóa',
-    desc: 'Truy xuất từ kết quả huấn luyện phân tán Apache Spark MLlib ALS lưu tại tầng Gold (Parquet).',
-    badge: 'Spark MLlib ALS (Batch Gold)',
-    scoreLabel: 'điểm dự đoán',
-  },
-  als_folding_in: {
-    eyebrow: 'ALS FOLDING-IN • SUY LUẬN TRỰC TUYẾN (ONLINE COLD-START)',
-    title: 'Gợi ý cá nhân hóa trực tuyến (ALS Folding-in)',
-    desc: 'Vector đặc trưng người dùng được giải trực tiếp bằng hồi quy Ridge có trọng số từ ma trận itemFactors mà không cần huấn luyện lại mô hình.',
-    badge: 'ALS Folding-in (Online Ridge)',
-    scoreLabel: 'điểm dự đoán',
-  },
-  popular: {
-    eyebrow: 'BAYESIAN AVERAGE • KHỞI TẠO COLD-START (0 ĐÁNH GIÁ)',
-    title: 'Danh mục phim uy tín khởi tạo',
-    desc: 'Hồ sơ chưa có dữ liệu đánh giá. Hãy mở mục Khởi tạo Cold-Start hoặc đánh giá tối thiểu 1 phim để kích hoạt cơ chế ALS Folding-in.',
-    badge: 'Bayesian Average (Cold-Start)',
-    scoreLabel: 'điểm Bayesian',
-  },
-};
+function PosterArtwork({ movie, badgeTop, badgeUser }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const showImg = Boolean(movie.poster_url) && !imgFailed;
 
-function Auth({ onAuth }) {
-  const [mode, setMode] = useState('login');
-  const [userId, setId] = useState('');
-  const [name, setName] = useState('');
+  return (
+    <>
+      {showImg ? (
+        <img
+          className="poster-img"
+          src={movie.poster_url}
+          alt={movie.title}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <div className="poster-fallback">
+          <span className="poster-fallback-mark">PHIMMOI</span>
+          <div>
+            <div className="poster-fallback-title">{movie.title}</div>
+            <div className="poster-fallback-year">{movie.year || 'MovieLens'}</div>
+          </div>
+        </div>
+      )}
+      {badgeTop && <span className="poster-badge-top">{badgeTop}</span>}
+      {badgeUser && <span className="poster-badge-user">{badgeUser}</span>}
+    </>
+  );
+}
+
+function AuthScreen({ onAuth }) {
+  const [creating, setCreating] = useState(false);
+  const [customId, setCustomId] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  async function submit(e) {
-    e.preventDefault();
+  async function loginById(uid) {
     setError('');
+    setLoading(true);
     try {
-      const user =
-        mode === 'login'
-          ? await call('/api/auth/login', {
-              method: 'POST',
-              body: JSON.stringify({ user_id: Number(userId) }),
-            })
-          : await call('/api/auth/register', {
-              method: 'POST',
-              body: JSON.stringify({ display_name: name }),
-            });
-      onAuth(user);
+      const profile = await call('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: Number(uid) }),
+      });
+      await onAuth(profile);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitRegister(e) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const profile = await call('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ display_name: displayName }),
+      });
+      await onAuth(profile);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }
 
   return (
-    <main className="auth">
-      <section className="auth-art">
-        <div className="logo">
-          <i>M</i> MovieRecs
+    <main className="auth-screen">
+      <header className="auth-header">
+        <div className="brand">
+          <span className="brand-mark">P</span>
+          PHIMMOI
         </div>
-        <div className="art-copy">
-          <small>ĐỒ ÁN IT4931 • LƯU TRỮ &amp; XỬ LÝ DỮ LIỆU LỚN</small>
-          <h1>
-            Hệ thống Gợi ý Phim
-            <br />
-            Cá nhân hóa.
-          </h1>
-          <p>
-            Kiến trúc Medallion Lakehouse (Bronze – Silver – Gold) kết hợp Apache Spark MLlib ALS,
-            suy luận trực tuyến ALS Folding-in và Speed Layer Spark Structured Streaming trên tập
-            dữ liệu MovieLens 25M.
-          </p>
-        </div>
-        <div className="art-orb orb1" />
-        <div className="art-orb orb2" />
-        <span className="art-ticket">
-          IT4931
-          <br />
-          <b>NHÓM 7</b>
-        </span>
-      </section>
+      </header>
 
-      <section className="auth-form">
-        <div className="form-inner">
-          <div className="logo mobile-logo">
-            <i>M</i> MovieRecs
-          </div>
-          <small>GIAO DIỆN TRÌNH DIỄN HỆ THỐNG</small>
-          <h2>{mode === 'login' ? 'Đăng nhập thực nghiệm' : 'Khởi tạo hồ sơ Cold-Start'}</h2>
-          <p>
-            {mode === 'login'
-              ? 'Nhập User ID đã tồn tại trong tầng Gold để kiểm thử gợi ý Spark ALS (Batch).'
-              : 'Tạo tài khoản người dùng mới để trình diễn quy trình Onboarding chọn thể loại và suy luận ALS Folding-in theo thời gian thực.'}
-          </p>
+      <section className="auth-center">
+        {!creating ? (
+          <>
+            <h1>Ai đang xem?</h1>
+            <p className="auth-sub">Chọn một hồ sơ mẫu hoặc nhập User ID để bắt đầu trải nghiệm</p>
 
-          <form onSubmit={submit}>
-            {mode === 'login' ? (
-              <label>
-                Mã người dùng (User ID)
+            <div className="profiles-grid">
+              {SAMPLE_PROFILES.map((p) => (
+                <button
+                  key={p.user_id}
+                  className="profile-tile"
+                  disabled={loading}
+                  onClick={() => loginById(p.user_id)}
+                >
+                  <div className="profile-avatar" style={{ background: p.bg }}>
+                    #{p.user_id}
+                  </div>
+                  <span className="profile-name">{p.name}</span>
+                  <span className="profile-tag">{p.tag}</span>
+                </button>
+              ))}
+
+              <button
+                className="profile-tile"
+                disabled={loading}
+                onClick={() => {
+                  setCreating(true);
+                  setError('');
+                }}
+              >
+                <div className="profile-avatar add-avatar">+</div>
+                <span className="profile-name">Tạo hồ sơ mới</span>
+                <span className="profile-tag">Cold-Start Onboarding</span>
+              </button>
+            </div>
+
+            <div className="id-login-box">
+              <form
+                className="id-login-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (customId) loginById(customId);
+                }}
+              >
                 <input
-                  required
                   type="number"
                   min="1"
-                  value={userId}
-                  onChange={(e) => setId(e.target.value)}
-                  placeholder="Ví dụ: 1, 2, 42"
-                />
-              </label>
-            ) : (
-              <label>
-                Tên hiển thị hồ sơ
-                <input
                   required
-                  maxLength="60"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ví dụ: Hội đồng Đánh giá / Sinh viên thử nghiệm"
+                  value={customId}
+                  onChange={(e) => setCustomId(e.target.value)}
+                  placeholder="Hoặc nhập User ID khác (ví dụ: 7, 25, 100)..."
                 />
-              </label>
-            )}
-            {error && <div className="error">{error}</div>}
-            <button className="primary">
-              {mode === 'login' ? 'Đăng nhập hệ thống' : 'Khởi tạo hồ sơ mới'}
-            </button>
-          </form>
-
-          <div className="switch">
-            {mode === 'login' ? 'Cần kiểm thử người dùng mới (Cold-Start)?' : 'Đã có mã User ID?'}{' '}
-            <button
-              onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError('');
-              }}
-            >
-              {mode === 'login' ? 'Khởi tạo hồ sơ' : 'Đăng nhập'}
-            </button>
+                <button className="btn-red" disabled={loading}>
+                  Vào xem
+                </button>
+              </form>
+              {error && <div className="auth-error">{error}</div>}
+            </div>
+          </>
+        ) : (
+          <div className="register-card">
+            <h2>Tạo hồ sơ mới</h2>
+            <p>Khởi tạo hồ sơ mới để chọn thể loại yêu thích và nhận gợi ý cá nhân hóa ngay lập tức.</p>
+            <form onSubmit={submitRegister}>
+              <input
+                required
+                maxLength={60}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Nhập tên hiển thị..."
+              />
+              {error && <div className="auth-error" style={{ marginBottom: 12 }}>{error}</div>}
+              <div className="register-actions">
+                <button className="btn-red" disabled={loading} style={{ flex: 1, justifyContent: 'center' }}>
+                  {loading ? 'Đang tạo...' : 'Tiếp tục'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-glass"
+                  onClick={() => {
+                    setCreating(false);
+                    setError('');
+                  }}
+                >
+                  Quay lại
+                </button>
+              </div>
+            </form>
           </div>
-          <div className="hint">
-            Tài khoản hiện hữu sử dụng User ID có trong tầng Gold (Spark ALS). Hồ sơ tạo mới được
-            cấp ID riêng trên SQLite cục bộ, hỗ trợ Onboarding chọn thể loại và tự động kích hoạt
-            ALS Folding-in ngay sau lượt đánh giá đầu tiên.
-          </div>
-        </div>
+        )}
       </section>
     </main>
   );
 }
 
-function Card({ movie, onRate, currentRating, scoreLabel, quickMode = false }) {
-  const [rating, setRating] = useState(currentRating ? String(currentRating) : '');
-  const [message, setMessage] = useState('');
+function StarSvg({ fillPercent, size = 30, uid }) {
+  const gradId = `star-grad-${uid}`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset={`${fillPercent}%`} stopColor="#f5c518" />
+          <stop offset={`${fillPercent}%`} stopColor="#3f3f46" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={`url(#${gradId})`}
+        d="M12 2.2l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.1l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.2z"
+      />
+    </svg>
+  );
+}
 
-  const displayScore = currentRating
-    ? movie.user_rating
-    : movie.score || movie.average_rating || movie.user_rating;
-  const displayLabel = currentRating
-    ? 'điểm đã đánh giá'
-    : scoreLabel || (movie.score ? 'điểm gợi ý' : 'trung bình');
-
-  const submitQuick = async (val) => {
-    try {
-      setRating(String(val));
-      await onRate(movie.movie_id, val);
-      setMessage(`Đã chấm ${val.toFixed(1)}★ ✓`);
-    } catch (err) {
-      setMessage(err.message);
-    }
-  };
+function StarRating({ value, onChange, disabled = false, readOnly = false, size = 30, idPrefix = 'r' }) {
+  const [hoverVal, setHoverVal] = useState(null);
+  const displayVal = hoverVal !== null ? hoverVal : Number(value || 0);
 
   return (
-    <article className="card">
-      <div className="poster">
-        <span>{movie.year || 'MOVIELENS'}</span>
-      </div>
-      <div className="card-body">
-        <div className="genre">{movie.genres || 'Chưa phân loại'}</div>
-        <h3>{movie.title}</h3>
-        <div className="score">
-          <b>★</b> {displayScore}
-          <span>{displayLabel}</span>
-          <em>{Number(movie.rating_count || 0).toLocaleString('vi-VN')} lượt đánh giá</em>
-        </div>
-        {onRate && !quickMode && (
-          <div className="rate">
-            <select value={rating} onChange={(e) => setRating(e.target.value)}>
-              <option value="">Chọn mức đánh giá…</option>
-              {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n.toFixed(1)} sao
-                </option>
-              ))}
-            </select>
-            <button
-              disabled={!rating}
-              onClick={async () => {
-                try {
-                  await onRate(movie.movie_id, Number(rating));
-                  setMessage('Đã lưu ✓');
-                } catch (err) {
-                  setMessage(err.message);
-                }
-              }}
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+      <div
+        className="star-picker"
+        onMouseLeave={() => !readOnly && setHoverVal(null)}
+      >
+        {[1, 2, 3, 4, 5].map((star) => {
+          const fillPercent = displayVal >= star ? 100 : displayVal >= star - 0.5 ? 50 : 0;
+          return (
+            <span
+              key={star}
+              className={`star-slot ${!readOnly && !disabled ? 'interactive' : ''}`}
+              style={{ width: size, height: size }}
             >
-              Lưu điểm
-            </button>
-            <small>{message}</small>
+              <StarSvg fillPercent={fillPercent} size={size} uid={`${idPrefix}-${star}`} />
+              {!readOnly && !disabled && (
+                <>
+                  <button
+                    type="button"
+                    className="star-hit left"
+                    title={`Chấm ${(star - 0.5).toFixed(1)} sao`}
+                    onMouseEnter={() => setHoverVal(star - 0.5)}
+                    onClick={() => onChange(star - 0.5)}
+                  />
+                  <button
+                    type="button"
+                    className="star-hit right"
+                    title={`Chấm ${star.toFixed(1)} sao`}
+                    onMouseEnter={() => setHoverVal(star)}
+                    onClick={() => onChange(star)}
+                  />
+                </>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <span className="star-score-label">
+        {displayVal > 0 ? `${displayVal.toFixed(1)} ★` : 'Chưa chấm'}
+      </span>
+    </div>
+  );
+}
+
+function MovieCard({ movie, onSelect, onQuickRate, quickOnboarding = false }) {
+  const scoreVal = movie.user_rating || movie.score || movie.average_rating;
+  const badgeTop = scoreVal ? `★ ${Number(scoreVal).toFixed(1)}` : null;
+  const badgeUser = movie.user_rating ? `Đã chấm ${movie.user_rating.toFixed(1)}★` : null;
+
+  return (
+    <article className="mcard" onClick={() => onSelect(movie)}>
+      <div className="poster-box">
+        <PosterArtwork movie={movie} badgeTop={badgeTop} badgeUser={badgeUser} />
+        {!quickOnboarding && onQuickRate && (
+          <div className="poster-hover-bar" onClick={(e) => e.stopPropagation()}>
+            {movie.user_rating ? (
+              <>
+                <span style={{ fontSize: 11, color: '#f5c518', fontWeight: 700 }}>
+                  ★ {Number(movie.user_rating).toFixed(1)}
+                </span>
+                <button
+                  className="edit-chip-btn"
+                  onClick={() => onSelect({ ...movie, _startEdit: true })}
+                >
+                  ✎ Sửa
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="star-strip" title="Chấm nhanh">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      className="star-mini"
+                      onClick={() => onQuickRate(movie.movie_id, star)}
+                      title={`Chấm ${star}.0 sao`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+                <button className="btn-link" style={{ color: '#fff', fontSize: 11 }} onClick={() => onSelect(movie)}>
+                  Chi tiết
+                </button>
+              </>
+            )}
           </div>
         )}
-        {onRate && quickMode && (
-          <div className="quick-rate">
-            <button className="q-high" onClick={() => submitQuick(5.0)}>
-              Rất thích (5★)
+      </div>
+
+      <div className="mcard-body">
+        <h3 className="mcard-title">{movie.title}</h3>
+        <div className="mcard-sub">
+          {movie.year ? `${movie.year} • ` : ''}
+          {movie.genres || 'Chưa phân loại'}
+        </div>
+        {quickOnboarding && onQuickRate && (
+          <div className="quick-rate-row" onClick={(e) => e.stopPropagation()}>
+            <button className="qr-5" onClick={() => onQuickRate(movie.movie_id, 5.0)}>
+              Rất thích 5★
             </button>
-            <button className="q-mid" onClick={() => submitQuick(4.0)}>
-              Khá hay (4★)
+            <button className="qr-4" onClick={() => onQuickRate(movie.movie_id, 4.0)}>
+              Hay 4★
             </button>
-            <button className="q-low" onClick={() => submitQuick(1.5)}>
-              Không hợp (1.5★)
+            <button className="qr-1" onClick={() => onQuickRate(movie.movie_id, 1.5)}>
+              Bỏ qua
             </button>
-            {message && <small>{message}</small>}
           </div>
         )}
       </div>
@@ -243,43 +336,154 @@ function Card({ movie, onRate, currentRating, scoreLabel, quickMode = false }) {
   );
 }
 
+function MovieDetailModal({ movie, onClose, onRate }) {
+  const [saving, setSaving] = useState(false);
+  const [savedScore, setSavedScore] = useState(movie?.user_rating || null);
+  const [isEditing, setIsEditing] = useState(!movie?.user_rating || Boolean(movie?._startEdit));
+
+  if (!movie) return null;
+
+  const matchPct = movie.score ? Math.min(99, Math.max(60, Math.round((movie.score / 5.0) * 100))) : null;
+
+  async function handleRate(val) {
+    setSaving(true);
+    try {
+      await onRate(movie.movie_id, val);
+      setSavedScore(val);
+      setIsEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} title="Đóng">
+          ×
+        </button>
+
+        <div className="modal-banner">
+          {movie.poster_url && (
+            <div className="modal-banner-bg" style={{ backgroundImage: `url(${movie.poster_url})` }} />
+          )}
+          <div className="modal-banner-grad" />
+
+          <div className="modal-poster">
+            <PosterArtwork movie={movie} />
+          </div>
+
+          <div className="modal-head">
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {matchPct && <span className="pill pill-green">{matchPct}% Phù hợp</span>}
+              {movie.year && <span className="pill">{movie.year}</span>}
+            </div>
+            <h2>{movie.title}</h2>
+            <div style={{ fontSize: 13, color: '#b3b3b3' }}>{movie.genres || 'Chưa phân loại'}</div>
+          </div>
+        </div>
+
+        <div className="modal-body">
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: '#d4d4d4' }}>
+            {movie.score > 0 && (
+              <span>
+                Dự đoán hệ thống: <b style={{ color: '#46d369' }}>★ {Number(movie.score).toFixed(2)}</b>
+              </span>
+            )}
+            {movie.average_rating > 0 && (
+              <span>
+                Trung bình cộng đồng: <b style={{ color: '#f5c518' }}>★ {Number(movie.average_rating).toFixed(2)}</b>{' '}
+                <span style={{ color: '#888' }}>({Number(movie.rating_count || 0).toLocaleString('vi-VN')} lượt)</span>
+              </span>
+            )}
+          </div>
+
+          {savedScore && !isEditing ? (
+            <div className="rated-summary-box">
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#b3b3b3', marginBottom: 6 }}>
+                  ĐÁNH GIÁ CỦA BẠN
+                </div>
+                <StarRating value={savedScore} readOnly size={26} idPrefix={`ro-${movie.movie_id}`} />
+              </div>
+              <button className="btn-glass" onClick={() => setIsEditing(true)}>
+                ✎ Sửa đánh giá
+              </button>
+            </div>
+          ) : (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#b3b3b3' }}>
+                  {savedScore ? 'CHỌN SỐ SAO MỚI (HỖ TRỢ NỬA SAO 0.5★)' : 'CHẤM SAO CHO PHIM NÀY (HỖ TRỢ NỬA SAO 0.5★)'}
+                </span>
+                {savedScore && (
+                  <button className="btn-link" onClick={() => setIsEditing(false)}>
+                    Hủy
+                  </button>
+                )}
+              </div>
+              <div className="star-picker-wrap">
+                <StarRating
+                  value={savedScore || 0}
+                  onChange={handleRate}
+                  disabled={saving}
+                  size={32}
+                  idPrefix={`edit-${movie.movie_id}`}
+                />
+                <span style={{ fontSize: 12, color: '#888' }}>
+                  {saving ? 'Đang lưu...' : 'Bấm nửa trái/phải của ngôi sao để chấm'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(readSession);
   const [page, setPage] = useState('home');
   const [items, setItems] = useState([]);
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
   const [history, setHistory] = useState([]);
+  const [historySort, setHistorySort] = useState('recent');
+  const [historyGenre, setHistoryGenre] = useState('all');
   const [query, setQuery] = useState('');
   const [source, setSource] = useState('');
   const [meta, setMeta] = useState(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
-  // State cho Onboarding Cold-Start (Chọn thể loại yêu thích / loại trừ)
   const [genres, setGenres] = useState([]);
   const [likedGenres, setLikedGenres] = useState([]);
   const [excludedGenres, setExcludedGenres] = useState([]);
   const [onboardingMovies, setOnboardingMovies] = useState([]);
+  const [showFilterDrawer, setShowFilterDrawer] = useState(false);
 
-  // State cho Speed Layer (Spark Structured Streaming)
   const [streamData, setStreamData] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [selectedMovie, setSelectedMovie] = useState(null);
 
   const authenticate = useCallback((profile, targetPage = 'home') => {
     setUser(profile);
-    localStorage.setItem('reelmate-user', JSON.stringify(profile));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
     setPage(targetPage);
   }, []);
 
   const refresh = useCallback(async (profile) => {
     const [recs, hist, prefs] = await Promise.all([
-      call(`/api/users/${profile.user_id}/recommendations`),
+      call(`/api/users/${profile.user_id}/recommendations?limit=16`),
       call(`/api/users/${profile.user_id}/history`),
       call(`/api/users/${profile.user_id}/preferences`),
     ]);
-    setItems(recs.items);
-    setSource(recs.source);
+    setItems(recs.items || []);
+    setSource(recs.source || '');
     setMeta(recs.meta || null);
-    setHistory(hist.items);
+    setHistory(hist.items || []);
     setLikedGenres(prefs.liked_genres || []);
     setExcludedGenres(prefs.excluded_genres || []);
     return recs;
@@ -297,8 +501,8 @@ export default function App() {
     try {
       const res = await call('/api/streaming/trending');
       setStreamData(res);
-    } catch (err) {
-      setNotice(err.message);
+    } catch {
+      // ignore silent polling errors
     }
   }, []);
 
@@ -311,44 +515,53 @@ export default function App() {
     ])
       .then(async ([profile, gRes]) => {
         setGenres(gRes.items || []);
-        authenticate(profile);
-        await refresh(profile);
+        authenticate(profile, profile.is_new ? 'onboarding' : 'home');
+        await Promise.all([refresh(profile), loadStreaming()]);
       })
       .catch(() => {
-        localStorage.removeItem('reelmate-user');
+        localStorage.removeItem(STORAGE_KEY);
         setUser(null);
       })
       .finally(() => setBusy(false));
   }, []);
 
   useEffect(() => {
-    if (page !== 'discover' || !user) return;
+    const onScroll = () => setShowScrollTop(window.scrollY > 280);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
     const timer = setTimeout(
       () =>
-        call(`/api/movies?q=${encodeURIComponent(query)}&limit=48`)
-          .then((result) => setItems(result.items))
-          .catch((err) => setNotice(err.message)),
+        call(`/api/movies?q=${encodeURIComponent(trimmed)}&limit=48`)
+          .then((result) => setSearchResults(result.items || []))
+          .catch((err) => setNotice(err.message))
+          .finally(() => setSearching(false)),
       180
     );
     return () => clearTimeout(timer);
-  }, [page, query, user]);
+  }, [query, user]);
 
   useEffect(() => {
     if (page !== 'onboarding' || !user) return;
-    if (!genres.length) {
-      call('/api/genres')
-        .then((res) => setGenres(res.items || []))
-        .catch(() => {});
-    }
-    loadOnboarding(user.user_id, likedGenres, excludedGenres).catch((err) =>
-      setNotice(err.message)
-    );
+    loadOnboarding(user.user_id, likedGenres, excludedGenres).catch((err) => setNotice(err.message));
   }, [page, user]);
 
   useEffect(() => {
-    if (page !== 'streaming' || !user) return;
-    loadStreaming();
-    if (!autoRefresh) return;
+    if (!user) return;
+    if (page === 'streaming' || page === 'home') {
+      loadStreaming();
+    }
+    if (page !== 'streaming' || !autoRefresh) return;
     const id = setInterval(loadStreaming, 3000);
     return () => clearInterval(id);
   }, [page, user, autoRefresh, loadStreaming]);
@@ -361,15 +574,30 @@ export default function App() {
     const recs = await refresh(user);
     if (recs.source === 'als_folding_in' && recs.meta) {
       setNotice(
-        `Đã ghi nhận đánh giá (${rating.toFixed(1)}★) và cập nhật gợi ý bằng ALS Folding-in trong ${recs.meta.total_ms.toFixed(2)} ms (giải nghiệm Ridge: ${recs.meta.solve_ms.toFixed(3)} ms, đầu vào: ${recs.meta.matched_ratings} phim).`
+        `Đã chấm ${Number(rating).toFixed(1)}★ — ALS Folding-in cập nhật gợi ý trong ${recs.meta.total_ms.toFixed(2)} ms.`
       );
+    } else {
+      setNotice(`Đã lưu đánh giá ${Number(rating).toFixed(1)}★.`);
     }
-    if (page === 'discover') {
-      setItems((await call(`/api/movies?q=${encodeURIComponent(query)}&limit=48`)).items);
+    if (query.trim()) {
+      const res = await call(`/api/movies?q=${encodeURIComponent(query.trim())}&limit=48`);
+      setSearchResults(res.items || []);
     }
     if (page === 'onboarding') {
       await loadOnboarding(user.user_id, likedGenres, excludedGenres);
     }
+  };
+
+  const toggleExcludedHome = async (genreName) => {
+    const next = excludedGenres.includes(genreName)
+      ? excludedGenres.filter((x) => x !== genreName)
+      : [...excludedGenres, genreName];
+    setExcludedGenres(next);
+    await call(`/api/users/${user.user_id}/preferences`, {
+      method: 'POST',
+      body: JSON.stringify({ liked_genres: likedGenres, excluded_genres: next }),
+    });
+    await refresh(user);
   };
 
   const toggleLiked = (g) => {
@@ -384,16 +612,16 @@ export default function App() {
 
   if (!user) {
     return (
-      <Auth
+      <AuthScreen
         onAuth={async (profile) => {
-          const gRes = await call('/api/genres').catch(() => ({ items: [] }));
-          setGenres(gRes.items || []);
-          authenticate(profile, profile.is_new ? 'onboarding' : 'home');
-          await refresh(profile);
-          if (profile.is_new) {
-            setNotice(
-              `Đã khởi tạo hồ sơ thực nghiệm "${profile.display_name}" (User ID: ${profile.user_id}). Hãy chọn thể loại yêu thích và đánh giá nhanh 1–3 bộ phim bên dưới để kích hoạt suy luận trực tuyến ALS Folding-in.`
-            );
+          setBusy(true);
+          try {
+            const gRes = await call('/api/genres').catch(() => ({ items: [] }));
+            setGenres(gRes.items || []);
+            authenticate(profile, profile.is_new ? 'onboarding' : 'home');
+            await Promise.all([refresh(profile), loadStreaming()]);
+          } finally {
+            setBusy(false);
           }
         }}
       />
@@ -401,253 +629,389 @@ export default function App() {
   }
 
   const signout = () => {
-    localStorage.removeItem('reelmate-user');
+    localStorage.removeItem(STORAGE_KEY);
     setUser(null);
+    setNotice('');
+    setShowFilterDrawer(false);
     setPage('home');
   };
 
-  const sourceInfo = SOURCE_LABELS[source] || SOURCE_LABELS.popular;
+  const engineBadge = (() => {
+    if (source === 'als_folding_in' && meta) {
+      return `ALS Folding-in • ${Number(meta.solve_ms || 0).toFixed(2)} ms`;
+    }
+    if (source === 'spark_als') return 'Spark ALS';
+    return 'Phổ biến';
+  })();
 
-  const cards = (list, allowRating = true, scoreLabel = null, quickMode = false) =>
-    list.length ? (
-      <div className="grid">
-        {list.map((m) => (
-          <Card
-            key={m.movie_id}
-            movie={m}
-            onRate={allowRating ? rate : null}
-            currentRating={m.user_rating}
-            scoreLabel={scoreLabel}
-            quickMode={quickMode}
-          />
-        ))}
-      </div>
-    ) : (
-      <div className="empty">
-        <b>✦</b>
-        <h3>Chưa có dữ liệu hiển thị</h3>
-        <p>Chuyển sang mục Khởi tạo Cold-Start hoặc Danh mục &amp; Đánh giá để chọn và chấm điểm phim.</p>
-        <button className="outline" onClick={() => setPage('discover')}>
-          Mở danh mục phim
-        </button>
-      </div>
-    );
+  const navItems = [
+    ['home', '⌂', 'Trang chủ'],
+    ...(user.is_new ? [['onboarding', '✦', 'Khởi tạo gu phim']] : []),
+    ['streaming', '⚡', 'Xu hướng'],
+    ['history', '◷', 'Đã xem'],
+  ];
 
-  const pageName = {
-    home: 'Tổng quan & Gợi ý',
-    onboarding: 'Khởi tạo Cold-Start',
-    streaming: 'Xu hướng Luồng (Streaming)',
-    discover: 'Danh mục & Đánh giá',
-    history: 'Lịch sử đánh giá',
-  }[page];
+  const pageTitle = query.trim()
+    ? 'Tìm kiếm phim'
+    : navItems.find(([key]) => key === page)?.[2] || 'Trang chủ';
+  const featured = items[0] || null;
+  const trendingList = streamData?.top_movies || [];
+  const ratedById = new Map(history.map((h) => [h.movie_id, h.user_rating]));
+  const withUserRating = (m) => ({
+    ...m,
+    user_rating: m.user_rating ?? ratedById.get(m.movie_id) ?? null,
+  });
 
-  const maxTrendCount =
-    streamData && streamData.top_movies && streamData.top_movies.length
-      ? Math.max(...streamData.top_movies.map((m) => m.rating_count), 1)
-      : 1;
+  const historyGenreCounts = history.reduce((acc, m) => {
+    String(m.genres || '')
+      .split(/[,|]/)
+      .map((g) => g.trim())
+      .filter((g) => g && g !== '(no genres listed)')
+      .forEach((g) => {
+        acc[g] = (acc[g] || 0) + 1;
+      });
+    return acc;
+  }, {});
+  const historyGenres = Object.entries(historyGenreCounts).sort((a, b) => b[1] - a[1]);
+
+  const filteredHistory = [...history]
+    .filter((m) => {
+      if (historyGenre === 'all') return true;
+      return String(m.genres || '')
+        .split(/[,|]/)
+        .map((g) => g.trim())
+        .includes(historyGenre);
+    })
+    .sort((a, b) => {
+      if (historySort === 'high') {
+        return (b.user_rating || 0) - (a.user_rating || 0) || (b.rated_at || 0) - (a.rated_at || 0);
+      }
+      if (historySort === 'low') {
+        return (a.user_rating || 0) - (b.user_rating || 0) || (b.rated_at || 0) - (a.rated_at || 0);
+      }
+      return (b.rated_at || 0) - (a.rated_at || 0);
+    });
 
   return (
-    <div className="layout">
+    <div className="app-shell">
       <aside className="sidebar">
-        <div className="logo">
-          <i>M</i> MovieRecs
+        <div className="sidebar-brand">
+          <div className="brand">
+            <span className="brand-mark">P</span>
+            PHIMMOI
+          </div>
         </div>
-        <small className="nav-label">ĐIỀU HƯỚNG</small>
+
         <nav>
-          {[
-            ['home', '⌂', 'Tổng quan & Gợi ý'],
-            ['onboarding', '✦', 'Khởi tạo Cold-Start'],
-            ['streaming', '⚡', 'Xu hướng Luồng'],
-            ['discover', '⌕', 'Danh mục & Đánh giá'],
-            ['history', '◷', 'Lịch sử đánh giá'],
-          ].map(([key, icon, label]) => (
+          {navItems.map(([key, icon, label]) => (
             <button
               key={key}
-              className={page === key ? 'selected' : ''}
+              className={`nav-btn ${!query.trim() && page === key ? 'active' : ''}`}
               onClick={() => {
                 setPage(key);
+                setQuery('');
                 setNotice('');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
                 if (key === 'home' && user) refresh(user);
               }}
             >
-              <span>{icon}</span>
+              <span className="nav-icon">{icon}</span>
               {label}
             </button>
           ))}
         </nav>
-        <div className="side-user">
-          <div className="avatar">{user.display_name[0].toUpperCase()}</div>
-          <div>
-            <b>{user.display_name}</b>
-            <small>
-              ID {user.user_id} • {user.is_new ? 'Hồ sơ mới' : 'Tầng Gold'}
-            </small>
+
+        <div className="side-profile">
+          <div
+            className="side-avatar"
+            style={{ background: 'linear-gradient(135deg, #e50914, #831010)' }}
+          >
+            {user.display_name[0].toUpperCase()}
           </div>
-          <button className="logout" onClick={signout} title="Đăng xuất">
-            ↗
+          <div className="side-meta">
+            <b>{user.display_name}</b>
+            <small>ID #{user.user_id}</small>
+          </div>
+          <button className="logout-btn" onClick={signout} title="Đổi hồ sơ">
+            Đổi
           </button>
         </div>
       </aside>
 
-      <main className="main">
-        <header className="top">
-          <small>HỆ THỐNG GỢI Ý PHIM • IT4931 / {pageName.toUpperCase()}</small>
-          <span>
-            ● MOVIELENS 25M • APACHE SPARK <i>{user.display_name[0].toUpperCase()}</i>
-          </span>
+      <main className="main-area">
+        <header className="topbar">
+          <span className="topbar-title">{pageTitle}</span>
+          <div className="topbar-right">
+            <div className="topbar-search">
+              <span style={{ color: '#888', fontSize: 14 }}>⌕</span>
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tìm tên phim hoặc thể loại..."
+              />
+              {query && (
+                <button className="search-clear" onClick={() => setQuery('')} title="Xóa tìm kiếm">
+                  ×
+                </button>
+              )}
+            </div>
+            <div className="topbar-badges">
+              <span className="pill pill-red">{engineBadge}</span>
+              {excludedGenres.length > 0 && (
+                <span className="pill">Ẩn: {excludedGenres.join(', ')}</span>
+              )}
+            </div>
+          </div>
         </header>
 
         <div className="content">
           {notice && (
-            <div className="notice">
-              {notice}
+            <div className="toast">
+              <span>{notice}</span>
               <button onClick={() => setNotice('')}>×</button>
             </div>
           )}
 
           {busy ? (
-            <p className="loading">Đang nạp dữ liệu từ máy chủ API…</p>
+            <div className="loading-state">Đang tải dữ liệu phim…</div>
+          ) : query.trim() ? (
+            <>
+              <div className="row-header" style={{ marginTop: 0 }}>
+                <div className="row-header-left">
+                  <h2>Kết quả cho “{query.trim()}”</h2>
+                  {!searching && <span className="pill">{searchResults.length} phim</span>}
+                </div>
+                <button className="btn-glass" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => setQuery('')}>
+                  × Đóng tìm kiếm
+                </button>
+              </div>
+              {searching ? (
+                <div className="loading-state">Đang tìm phim…</div>
+              ) : searchResults.length ? (
+                <div className="grid-cards">
+                  {searchResults.map((m) => (
+                    <MovieCard
+                      key={m.movie_id}
+                      movie={withUserRating(m)}
+                      onSelect={setSelectedMovie}
+                      onQuickRate={rate}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-box">Không tìm thấy phim phù hợp với từ khóa này.</div>
+              )}
+            </>
           ) : (
             <>
               {page === 'home' && (
                 <>
-                  <section className="hero">
-                    <div>
-                      <small>HỆ THỐNG GỢI Ý CÁ NHÂN HÓA • APACHE SPARK</small>
-                      <h1>
-                        Hồ sơ: {user.display_name} <b>✦</b>
-                      </h1>
-                      <p>{sourceInfo.desc}</p>
-                      <div className="hero-actions">
-                        <button className="primary" onClick={() => setPage('onboarding')}>
-                          Khởi tạo Cold-Start (Chọn thể loại) →
-                        </button>
-                        <button className="outline" onClick={() => setPage('streaming')}>
-                          Xem Xu hướng Streaming ⚡
-                        </button>
+                  {featured && (
+                    <section className="billboard">
+                      {featured.poster_url && (
+                        <div
+                          className="billboard-bg"
+                          style={{ backgroundImage: `url(${featured.poster_url})` }}
+                        />
+                      )}
+                      <div className="billboard-vignette" />
+                      <div className="billboard-inner">
+                        <div className="billboard-kicker">
+                          <span className="pill pill-red">ĐỀ XUẤT #1 CHO BẠN</span>
+                          <span className="pill">{engineBadge}</span>
+                        </div>
+                        <h1>{featured.title}</h1>
+                        <div className="billboard-meta">
+                          {featured.score > 0 && (
+                            <span className="match-badge">
+                              {Math.min(99, Math.max(60, Math.round((featured.score / 5) * 100)))}% Phù hợp (★{' '}
+                              {Number(featured.score).toFixed(2)})
+                            </span>
+                          )}
+                          {featured.year && <span>{featured.year}</span>}
+                          <span>{featured.genres}</span>
+                        </div>
+                        <div className="billboard-actions">
+                          <button className="btn-red" onClick={() => setSelectedMovie(featured)}>
+                            ★ Đánh giá &amp; Chi tiết
+                          </button>
+                          <button className="btn-glass" onClick={() => setPage('streaming')}>
+                            ⚡ Top Xu hướng
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="hero-art">
-                      <i />
-                      <i />
-                      <span>
-                        IT4931
-                        <br />
-                        <b>NHÓM 7</b>
-                      </span>
-                    </div>
-                  </section>
+                    </section>
+                  )}
 
-                  <div className="engine-bar">
-                    <div>
-                      <small>PHƯƠNG PHÁP SUY LUẬN ĐANG HOẠT ĐỘNG</small>
-                      <strong>{sourceInfo.badge}</strong>
+                  <div className="row-header">
+                    <div className="row-header-left">
+                      <h2>Dành riêng cho bạn</h2>
+                      <span className="pill">{engineBadge}</span>
                     </div>
-                    {source === 'als_folding_in' && meta && (
-                      <>
-                        <div>
-                          <small>ĐỘ TRỄ GIẢI NGHIỆM RIDGE</small>
-                          <strong>
-                            {meta.solve_ms.toFixed(3)} ms (Tổng: {meta.total_ms.toFixed(2)} ms)
-                          </strong>
-                        </div>
-                        <div>
-                          <small>THAM SỐ MÔ HÌNH</small>
-                          <strong>
-                            rank = {meta.rank} • λ = {meta.reg_param} • n = {meta.matched_ratings} phim
-                          </strong>
-                        </div>
-                      </>
-                    )}
-                    {source === 'spark_als' && meta && (
-                      <>
-                        <div>
-                          <small>NGUỒN PHỤC VỤ</small>
-                          <strong>Tầng Gold (Parquet Snappy)</strong>
-                        </div>
-                        <div>
-                          <small>THAM SỐ MÔ HÌNH</small>
-                          <strong>
-                            rank = {meta.rank} • λ = {meta.reg_param}
-                          </strong>
-                        </div>
-                      </>
-                    )}
-                    {source === 'popular' && (
-                      <div>
-                        <small>TRẠNG THÁI COLD-START</small>
-                        <strong>0 đánh giá — Chấm tối thiểu 1 phim để kích hoạt ALS Folding-in</strong>
-                      </div>
-                    )}
-                    {meta && meta.excluded_genres && meta.excluded_genres.length > 0 && (
-                      <div>
-                        <small>BỘ LỌC LOẠI TRỪ THỂ LOẠI</small>
-                        <strong>Đã loại: {meta.excluded_genres.join(', ')}</strong>
-                      </div>
-                    )}
+                    <div className="row-actions">
+                      <button
+                        className="btn-glass"
+                        style={{ padding: '6px 12px', fontSize: 12 }}
+                        onClick={() => setShowFilterDrawer((v) => !v)}
+                      >
+                        Lọc thể loại {excludedGenres.length ? `(${excludedGenres.length})` : ''}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="section-title">
-                    <div>
-                      <small>{sourceInfo.eyebrow}</small>
-                      <h2>{sourceInfo.title}</h2>
-                      <p>{sourceInfo.desc}</p>
+                  {showFilterDrawer && (
+                    <div className="filter-drawer">
+                      <div className="filter-head">
+                        <b>Ẩn các thể loại bạn không muốn xem:</b>
+                        {excludedGenres.length > 0 && (
+                          <button
+                            className="btn-link"
+                            onClick={async () => {
+                              setExcludedGenres([]);
+                              await call(`/api/users/${user.user_id}/preferences`, {
+                                method: 'POST',
+                                body: JSON.stringify({ liked_genres: likedGenres, excluded_genres: [] }),
+                              });
+                              await refresh(user);
+                            }}
+                          >
+                            Bỏ lọc tất cả
+                          </button>
+                        )}
+                      </div>
+                      <div className="chip-list">
+                        {genres.map((g) => (
+                          <button
+                            key={g.genre}
+                            className={`chip ${excludedGenres.includes(g.genre) ? 'excl' : ''}`}
+                            onClick={() => toggleExcludedHome(g.genre)}
+                          >
+                            {excludedGenres.includes(g.genre) ? '× Ẩn: ' : ''}
+                            {g.genre}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <button className="link" onClick={() => setPage('discover')}>
-                      Xem toàn bộ danh mục →
-                    </button>
-                  </div>
-                  {cards(items, true, sourceInfo.scoreLabel)}
+                  )}
 
-                  <div className="section-title">
-                    <div>
-                      <small>LỊCH SỬ TƯƠNG TÁC NGƯỜI DÙNG</small>
-                      <h2>Các phim đã đánh giá gần đây</h2>
-                    </div>
-                    <button className="link" onClick={() => setPage('history')}>
-                      Xem đầy đủ ({history.length}) →
-                    </button>
-                  </div>
-                  {history.length ? (
-                    <div className="history-strip">
-                      {history.slice(0, 4).map((m) => (
-                        <div key={m.movie_id}>
-                          <b>{m.title}</b>
-                          <span>{m.genres}</span>
-                          <strong>★ {m.user_rating}</strong>
-                        </div>
+                  {items.length ? (
+                    <div className="rail">
+                      {items.map((m) => (
+                        <MovieCard
+                          key={m.movie_id}
+                          movie={m}
+                          onSelect={setSelectedMovie}
+                          onQuickRate={rate}
+                        />
                       ))}
                     </div>
                   ) : (
-                    <div className="empty-inline">
-                      Hồ sơ hiện chưa có bản ghi đánh giá nào.{' '}
-                      <button onClick={() => setPage('onboarding')}>
-                        Mở quy trình Khởi tạo Cold-Start →
-                      </button>
+                    <div className="empty-box">Chưa có phim phù hợp với bộ lọc hiện tại.</div>
+                  )}
+
+                  {trendingList.length > 0 && (
+                    <>
+                      <div className="row-header">
+                        <div className="row-header-left">
+                          <h2>Top 10 Xu hướng hôm nay</h2>
+                          <span className="pill pill-red">Streaming</span>
+                        </div>
+                        <button className="btn-link" onClick={() => setPage('streaming')}>
+                          Giám sát luồng →
+                        </button>
+                      </div>
+                      <div className="top10-rail">
+                        {trendingList.slice(0, 10).map((m) => (
+                          <div
+                            key={m.movie_id}
+                            className="top10-item"
+                            onClick={() =>
+                              setSelectedMovie({
+                                ...m,
+                                score: m.avg_rating,
+                                average_rating: m.avg_rating,
+                                rating_count: m.rating_count,
+                              })
+                            }
+                          >
+                            <span className="top10-num">{m.rank}</span>
+                            <MovieCard
+                              movie={{
+                                ...m,
+                                score: m.avg_rating,
+                              }}
+                              onSelect={(item) =>
+                                setSelectedMovie({
+                                  ...item,
+                                  average_rating: m.avg_rating,
+                                  rating_count: m.rating_count,
+                                })
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="row-header">
+                    <h2>Đã xem &amp; Đánh giá gần đây</h2>
+                    <button className="btn-link" onClick={() => setPage('history')}>
+                      Xem tất cả ({history.length}) →
+                    </button>
+                  </div>
+                  {history.length ? (
+                    <div className="rail">
+                      {history.slice(0, 10).map((m) => (
+                        <MovieCard
+                          key={m.movie_id}
+                          movie={m}
+                          onSelect={setSelectedMovie}
+                          onQuickRate={rate}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="empty-box">
+                      Chưa có phim nào được chấm điểm.{' '}
+                      {user.is_new && (
+                        <button className="btn-link" style={{ color: '#e50914' }} onClick={() => setPage('onboarding')}>
+                          Khởi tạo gu phim ngay →
+                        </button>
+                      )}
                     </div>
                   )}
                 </>
               )}
 
-              {page === 'onboarding' && (
+              {page === 'onboarding' && user.is_new && (
                 <>
-                  <div className="page-heading">
-                    <small>INTERACTIVE COLD-START ONBOARDING • ALS FOLDING-IN</small>
-                    <h1>Khởi tạo Hồ sơ &amp; Chọn Thể loại</h1>
-                    <p>
-                      Chọn các thể loại yêu thích và thể loại muốn loại trừ, sau đó đánh giá nhanh
-                      1–3 bộ phim tiêu biểu để kích hoạt suy luận trực tuyến ALS Folding-in (&lt; 1 ms).
-                    </p>
+                  <div className="row-header" style={{ marginTop: 0 }}>
+                    <div>
+                      <h2>Khởi tạo gu phim của bạn</h2>
+                      <p style={{ margin: '4px 0 0', fontSize: 13, color: '#b3b3b3' }}>
+                        Chọn thể loại yêu thích và chấm nhanh 1–3 bộ phim để kích hoạt gợi ý ALS Folding-in.
+                      </p>
+                    </div>
+                    <button
+                      className="btn-red"
+                      onClick={async () => {
+                        await refresh(user);
+                        setPage('home');
+                      }}
+                    >
+                      Xem gợi ý của tôi ({history.length}) →
+                    </button>
                   </div>
 
                   <div className="panel-box">
                     <div className="panel-row">
-                      <small>BƯỚC 1A — CHỌN THỂ LOẠI YÊU THÍCH ({likedGenres.length} đã chọn)</small>
+                      <small>Thể loại yêu thích ({likedGenres.length})</small>
                       <div className="chip-list">
                         {genres.map((g) => (
                           <button
                             key={`like-${g.genre}`}
-                            className={`chip ${likedGenres.includes(g.genre) ? 'chip-like' : ''}`}
+                            className={`chip ${likedGenres.includes(g.genre) ? 'like' : ''}`}
                             onClick={() => toggleLiked(g.genre)}
                           >
                             {likedGenres.includes(g.genre) ? '✓ ' : '+ '}
@@ -658,12 +1022,12 @@ export default function App() {
                     </div>
 
                     <div className="panel-row">
-                      <small>BƯỚC 1B — CHỌN THỂ LOẠI MUỐN LOẠI TRỪ ({excludedGenres.length} đã chọn)</small>
+                      <small>Thể loại muốn ẩn ({excludedGenres.length})</small>
                       <div className="chip-list">
                         {genres.map((g) => (
                           <button
                             key={`excl-${g.genre}`}
-                            className={`chip ${excludedGenres.includes(g.genre) ? 'chip-excl' : ''}`}
+                            className={`chip ${excludedGenres.includes(g.genre) ? 'excl' : ''}`}
                             onClick={() => toggleExcluded(g.genre)}
                           >
                             {excludedGenres.includes(g.genre) ? '× ' : ''}
@@ -673,223 +1037,252 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="panel-actions">
+                    <div>
                       <button
-                        className="primary"
+                        className="btn-glass"
                         onClick={async () => {
                           await loadOnboarding(user.user_id, likedGenres, excludedGenres);
                           await refresh(user);
-                          setNotice(
-                            `Đã lưu cấu hình thể loại (Yêu thích: ${likedGenres.join(', ') || 'Tất cả'} | Loại trừ: ${excludedGenres.join(', ') || 'Không'}).`
-                          );
+                          setNotice('Đã cập nhật danh sách phim mẫu theo sở thích mới.');
                         }}
                       >
-                        Cập nhật danh sách 8 phim mẫu
-                      </button>
-                      <button
-                        className="outline"
-                        onClick={async () => {
-                          await refresh(user);
-                          setPage('home');
-                        }}
-                      >
-                        Xem kết quả gợi ý ALS Folding-in ({history.length} phim đã chấm) →
+                        Cập nhật 8 phim mẫu
                       </button>
                     </div>
                   </div>
 
-                  <div className="section-title">
-                    <div>
-                      <small>BƯỚC 2 — ĐÁNH GIÁ NHANH PHIM TIÊU BIỂU (THUỘC MA TRẬN ITEMFACTORS)</small>
-                      <h2>Chọn nhanh mức độ phù hợp</h2>
-                      <p>
-                        Mỗi lượt bấm sẽ lập tức cập nhật hồ sơ SQLite và giải nghiệm vector sở thích
-                        bằng ALS Folding-in.
-                      </p>
-                    </div>
+                  <div className="grid-cards">
+                    {onboardingMovies.map((m) => (
+                      <MovieCard
+                        key={m.movie_id}
+                        movie={m}
+                        quickOnboarding
+                        onSelect={setSelectedMovie}
+                        onQuickRate={rate}
+                      />
+                    ))}
                   </div>
-                  {cards(onboardingMovies, true, 'trung bình', true)}
                 </>
               )}
 
               {page === 'streaming' && (
                 <>
-                  <div className="page-heading">
-                    <small>SPEED LAYER • APACHE SPARK STRUCTURED STREAMING</small>
-                    <h1>Giám sát Xu hướng Phim Thịnh hành Thời gian thực</h1>
-                    <p>
-                      Tổng hợp các lượt đánh giá từ luồng micro-batch (Watermarking 10 phút, Sliding
-                      Window 10 phút trượt mỗi 2 phút, kiểm tra tính hợp lệ đầu vào).
-                    </p>
+                  <div className="stream-bar">
+                    <div className="stream-stats">
+                      <span>
+                        <i className="live-dot" />
+                        <b>Spark Structured Streaming</b>
+                      </span>
+                      {streamData?.current_window && (
+                        <>
+                          <span>
+                            Batch <b>#{streamData.batch_id}</b> ({streamData.processing_ms} ms)
+                          </span>
+                          <span>
+                            <b>{Number(streamData.current_window.total_events || 0).toLocaleString('vi-VN')}</b> lượt /{' '}
+                            {streamData.current_window.active_movies} phim
+                          </span>
+                          <span>Window 10p / Slide 2p • Watermark 10p</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="stream-actions">
+                      <button
+                        className="btn-glass"
+                        style={{ padding: '7px 12px', fontSize: 12 }}
+                        onClick={() => setAutoRefresh((v) => !v)}
+                      >
+                        Tự động 3s: {autoRefresh ? 'BẬT' : 'TẮT'}
+                      </button>
+                      <button
+                        className="btn-red"
+                        style={{ padding: '7px 14px', fontSize: 12 }}
+                        onClick={loadStreaming}
+                      >
+                        Làm mới
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="stream-controls">
-                    <button className="primary" onClick={loadStreaming}>
-                      Làm mới dữ liệu luồng
-                    </button>
-                    <button
-                      className="outline"
-                      onClick={() => setAutoRefresh((v) => !v)}
-                    >
-                      Tự động làm mới 3s: {autoRefresh ? 'ĐANG BẬT ●' : 'ĐÃ TẮT ○'}
-                    </button>
-                    {streamData && streamData.updated_at && (
-                      <span className="stream-time">Cập nhật lúc: {streamData.updated_at}</span>
-                    )}
-                  </div>
-
-                  {streamData && streamData.status === 'active' && streamData.current_window ? (
+                  {trendingList.length > 0 ? (
                     <>
-                      <div className="summary summary-4">
-                        <b>
-                          #{streamData.batch_id}
-                          <small>
-                            Micro-batch mới nhất ({streamData.processing_ms} ms)
-                          </small>
-                        </b>
-                        <b>
-                          {Number(streamData.current_window.total_events || 0).toLocaleString('vi-VN')}
-                          <small>
-                            Sự kiện hợp lệ ({streamData.current_window.active_movies} phim)
-                          </small>
-                        </b>
-                        <b>
-                          10p / 2p
-                          <small>Cửa sổ trượt (Sliding Window)</small>
-                        </b>
-                        <b>
-                          10 phút
-                          <small>Ngưỡng Watermark xử lý trễ</small>
-                        </b>
+                      <div className="row-header" style={{ marginTop: 0 }}>
+                        <h2>Top 10 Phim Thịnh hành Thời gian thực</h2>
+                        {streamData?.updated_at && (
+                          <span style={{ fontSize: 12, color: '#888' }}>Cập nhật: {streamData.updated_at}</span>
+                        )}
                       </div>
 
-                      <div className="panel-box">
-                        <div className="section-title" style={{ marginTop: 0 }}>
-                          <div>
-                            <small>
-                              CỬA SỔ HOẠT ĐỘNG: {streamData.current_window.window_start} →{' '}
-                              {streamData.current_window.window_end} UTC
-                            </small>
-                            <h2>Top phim thịnh hành (Real-time Trending Movies)</h2>
-                          </div>
-                        </div>
-
-                        <div className="trend-list">
-                          {(streamData.top_movies || []).map((m) => (
-                            <div key={m.movie_id} className="trend-row">
-                              <span className="trend-rank">#{m.rank}</span>
-                              <div className="trend-meta">
-                                <b>
-                                  {m.title} {m.year ? `(${m.year})` : ''}
-                                </b>
-                                <small>{m.genres || 'Chưa phân loại'}</small>
-                              </div>
-                              <div className="trend-bar-wrap">
-                                <div
-                                  className="trend-bar"
-                                  style={{
-                                    width: `${Math.max(8, Math.round((m.rating_count / maxTrendCount) * 100))}%`,
-                                  }}
-                                />
-                              </div>
-                              <div className="trend-stats">
-                                <strong>{m.rating_count} lượt</strong>
-                                <small>★ {Number(m.avg_rating).toFixed(2)}</small>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="section-title">
-                        <div>
-                          <small>NHẬT KÝ THỰC THI MICRO-BATCH</small>
-                          <h2>Lịch sử các lô xử lý gần nhất</h2>
-                        </div>
-                      </div>
-                      <div className="history-strip">
-                        {[...(streamData.batch_history || [])].reverse().map((b) => (
-                          <div key={`${b.batch_id}-${b.processed_at}`}>
-                            <b>Batch #{b.batch_id} — Dẫn đầu: {b.top_movie}</b>
-                            <span>
-                              {b.events_in_window} lượt / {b.active_movies} phim • {b.processing_ms} ms
-                            </span>
-                            <strong>{b.processed_at}</strong>
+                      <div className="top10-rail" style={{ marginBottom: 24 }}>
+                        {trendingList.slice(0, 10).map((m) => (
+                          <div
+                            key={m.movie_id}
+                            className="top10-item"
+                            onClick={() =>
+                              setSelectedMovie({
+                                ...m,
+                                score: m.avg_rating,
+                                average_rating: m.avg_rating,
+                                rating_count: m.rating_count,
+                              })
+                            }
+                          >
+                            <span className="top10-num">{m.rank}</span>
+                            <MovieCard
+                              movie={{
+                                ...m,
+                                score: m.avg_rating,
+                              }}
+                              onSelect={(item) =>
+                                setSelectedMovie({
+                                  ...item,
+                                  average_rating: m.avg_rating,
+                                  rating_count: m.rating_count,
+                                })
+                              }
+                            />
                           </div>
                         ))}
                       </div>
+
+                      {streamData?.batch_history?.length > 0 && (
+                        <>
+                          <div className="row-header">
+                            <h2>Nhật ký Micro-batch gần nhất</h2>
+                          </div>
+                          <div className="batch-log">
+                            {[...streamData.batch_history].reverse().slice(0, 6).map((b) => (
+                              <div key={`${b.batch_id}-${b.processed_at}`} className="batch-row">
+                                <b>
+                                  Batch #{b.batch_id} • {b.top_movie}
+                                </b>
+                                <span>
+                                  {b.events_in_window} lượt • {b.processing_ms} ms • {b.processed_at}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
                     </>
                   ) : (
-                    <div className="empty">
-                      <b>⚡</b>
-                      <h3>Speed Layer đang chờ dữ liệu luồng</h3>
-                      <p>
-                        {streamData?.hint ||
-                          'Khởi chạy producer và Spark Structured Streaming để xem bảng xếp hạng phim thịnh hành thời gian thực.'}
-                      </p>
+                    <div className="empty-box">
+                      {streamData?.hint || 'Chưa có dữ liệu luồng. Chạy data_producer.py và trending_stream_job.py để xem.'}
                     </div>
                   )}
                 </>
               )}
 
-              {page === 'discover' && (
-                <>
-                  <div className="page-heading">
-                    <small>DANH MỤC TẦNG SILVER (MOVIELENS 25M)</small>
-                    <h1>Danh mục &amp; Đánh giá phim</h1>
-                    <p>
-                      Tìm kiếm phim theo tên hoặc thể loại và ghi nhận đánh giá (thang 0.5 – 5.0
-                      sao) để hệ thống tự động cập nhật gợi ý trực tuyến.
-                    </p>
-                  </div>
-                  <div className="search">
-                    <span>⌕</span>
-                    <input
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Nhập tên phim hoặc thể loại (ví dụ: Toy Story, Sci-Fi, Drama)…"
-                    />
-                  </div>
-                  {cards(items, true, 'trung bình')}
-                </>
-              )}
-
               {page === 'history' && (
                 <>
-                  <div className="page-heading">
-                    <small>DỮ LIỆU ĐÁNH GIÁ ĐÃ GHI NHẬN</small>
-                    <h1>Lịch sử đánh giá</h1>
-                    <p>
-                      Tổng hợp lịch sử đánh giá từ tầng Silver và các đánh giá bổ sung trong phiên
-                      thực nghiệm (SQLite).
-                    </p>
+                  <div className="stat-strip">
+                    <div className="stat-box">
+                      <b>{filteredHistory.length}</b>
+                      <small>
+                        {historyGenre === 'all' ? 'Tổng phim đã đánh giá' : `Phim thuộc thể loại ${historyGenre}`}
+                      </small>
+                    </div>
+                    <div className="stat-box">
+                      <b>
+                        {filteredHistory.length
+                          ? (
+                              filteredHistory.reduce((s, m) => s + m.user_rating, 0) / filteredHistory.length
+                            ).toFixed(2)
+                          : '—'}
+                      </b>
+                      <small>Điểm trung bình</small>
+                    </div>
                   </div>
-                  <div className="summary">
-                    <b>
-                      {history.length}
-                      <small>Tổng số phim đã đánh giá</small>
-                    </b>
-                    <b>
-                      {history.length
-                        ? (
-                            history.reduce((s, m) => s + m.user_rating, 0) / history.length
-                          ).toFixed(2)
-                        : '—'}
-                      <small>Điểm đánh giá trung bình</small>
-                    </b>
-                  </div>
-                  {cards(history, false, 'điểm đã đánh giá')}
+
+                  {history.length > 0 && (
+                    <div className="history-toolbar">
+                      <div className="sort-group">
+                        <span style={{ fontSize: 12, color: '#b3b3b3', fontWeight: 600 }}>Sắp xếp:</span>
+                        {[
+                          ['recent', 'Gần đây'],
+                          ['high', 'Đánh giá cao'],
+                          ['low', 'Đánh giá thấp'],
+                        ].map(([key, label]) => (
+                          <button
+                            key={key}
+                            className={`chip ${historySort === key ? 'like' : ''}`}
+                            onClick={() => setHistorySort(key)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="sort-group">
+                        <span style={{ fontSize: 12, color: '#b3b3b3', fontWeight: 600 }}>Thể loại:</span>
+                        <select
+                          className="genre-select"
+                          value={historyGenre}
+                          onChange={(e) => setHistoryGenre(e.target.value)}
+                        >
+                          <option value="all">Tất cả thể loại ({history.length})</option>
+                          {historyGenres.map(([g, cnt]) => (
+                            <option key={g} value={g}>
+                              {g} ({cnt})
+                            </option>
+                          ))}
+                        </select>
+                        {(historySort !== 'recent' || historyGenre !== 'all') && (
+                          <button
+                            className="btn-link"
+                            onClick={() => {
+                              setHistorySort('recent');
+                              setHistoryGenre('all');
+                            }}
+                          >
+                            Đặt lại
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {filteredHistory.length ? (
+                    <div className="grid-cards">
+                      {filteredHistory.map((m) => (
+                        <MovieCard
+                          key={m.movie_id}
+                          movie={m}
+                          onSelect={setSelectedMovie}
+                          onQuickRate={rate}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="empty-box">
+                      {history.length ? 'Không có phim nào thuộc thể loại đã chọn.' : 'Bạn chưa đánh giá bộ phim nào.'}
+                    </div>
+                  )}
                 </>
               )}
             </>
           )}
         </div>
-
-        <footer>
-          Đồ án IT4931 – Lưu trữ và Xử lý Dữ liệu lớn (Nhóm 7 – Đại học Bách Khoa Hà Nội)
-          <span>Apache Spark MLlib ALS • Online ALS Folding-in • Structured Streaming</span>
-        </footer>
       </main>
+
+      {showScrollTop && (
+        <button
+          className="scroll-top-btn"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          title="Cuộn lên đầu trang"
+        >
+          ↑ Lên đầu
+        </button>
+      )}
+
+      {selectedMovie && (
+        <MovieDetailModal
+          key={`${selectedMovie.movie_id}-${selectedMovie._startEdit ? 'edit' : 'view'}`}
+          movie={selectedMovie}
+          onClose={() => setSelectedMovie(null)}
+          onRate={rate}
+        />
+      )}
     </div>
   );
 }

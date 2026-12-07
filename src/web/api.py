@@ -22,6 +22,7 @@ from src.web.onboarding_and_streaming import (
     select_onboarding_movies,
 )
 from src.web.parquet_loader import read_parquet_for_web, warm_web_caches_via_spark
+from src.web.poster_service import get_cached_poster, resolve_posters_for_ids
 
 ROOT = Path(__file__).resolve().parents[2]
 SILVER = ROOT / "data" / "silver"
@@ -151,14 +152,39 @@ def history_frame(user_id: int) -> pd.DataFrame:
     return frame.merge(d["catalog"], left_on="movie_id", right_on="movieId", how="left").sort_values("timestamp", ascending=False)
 
 
-def serialize(row: pd.Series, rating_field: str | None = None) -> dict[str, Any]:
+def serialize(
+    row: pd.Series,
+    rating_field: str | None = None,
+    poster_map: dict[int, str | None] | None = None,
+) -> dict[str, Any]:
     year = row.get("year")
-    return {"movie_id": int(row.get("movieId", row.get("movie_id"))), "title": str(row.get("title", "Unknown")),
-            "year": int(year) if pd.notna(year) else None, "genres": str(row.get("genres") or ""),
-            "average_rating": round(float(row.get("mean", 0) or 0), 2), "rating_count": int(row.get("count", 0) or 0),
-            "score": round(float(row.get("predicted_rating", row.get("score", 0)) or 0), 2),
-            "user_rating": round(float(row.get(rating_field, 0) or 0), 1) if rating_field else None,
-            "rated_at": int(row["timestamp"]) if "timestamp" in row and pd.notna(row["timestamp"]) else None}
+    movie_id = int(row.get("movieId", row.get("movie_id")))
+    poster_url = (poster_map or {}).get(movie_id) or get_cached_poster(movie_id)
+    return {
+        "movie_id": movie_id,
+        "title": str(row.get("title", "Unknown")),
+        "year": int(year) if pd.notna(year) else None,
+        "genres": str(row.get("genres") or ""),
+        "average_rating": round(float(row.get("mean", 0) or 0), 2),
+        "rating_count": int(row.get("count", 0) or 0),
+        "score": round(float(row.get("predicted_rating", row.get("score", 0)) or 0), 2),
+        "user_rating": round(float(row.get(rating_field, 0) or 0), 1) if rating_field else None,
+        "rated_at": int(row["timestamp"]) if "timestamp" in row and pd.notna(row["timestamp"]) else None,
+        "poster_url": poster_url,
+    }
+
+
+def serialize_frame(
+    df: pd.DataFrame,
+    rating_field: str | None = None,
+    resolve_limit: int = 24,
+) -> list[dict[str, Any]]:
+    if df.empty:
+        return []
+    col = "movieId" if "movieId" in df.columns else "movie_id"
+    ids = [int(mid) for mid in df[col].tolist()]
+    poster_map = resolve_posters_for_ids(ids, max_fetch=resolve_limit)
+    return [serialize(row, rating_field=rating_field, poster_map=poster_map) for _, row in df.iterrows()]
 
 
 @app.get("/api/health")
@@ -223,7 +249,7 @@ def recommendations(user_id: int, limit: int = Query(12, ge=1, le=40)):
             return {
                 "source": "als_folding_in",
                 "meta": meta,
-                "items": [serialize(row) for _, row in merged.iterrows()],
+                "items": serialize_frame(merged),
             }
 
     if not user["is_new"]:
@@ -240,7 +266,7 @@ def recommendations(user_id: int, limit: int = Query(12, ge=1, le=40)):
                 "source_layer": "data/gold/user_recommendations_top10.parquet",
                 "excluded_genres": excluded_genres,
             },
-            "items": [serialize(row) for _, row in rows.iterrows()],
+            "items": serialize_frame(rows),
         }
 
     rows = d["catalog"].loc[(~d["catalog"].movieId.isin(seen)) & (d["catalog"]["count"] >= 30)]
@@ -255,7 +281,7 @@ def recommendations(user_id: int, limit: int = Query(12, ge=1, le=40)):
             "matched_ratings": 0,
             "excluded_genres": excluded_genres,
         },
-        "items": [serialize(row) for _, row in rows.iterrows()],
+        "items": serialize_frame(rows),
     }
 
 
@@ -263,7 +289,7 @@ def recommendations(user_id: int, limit: int = Query(12, ge=1, le=40)):
 def get_history(user_id: int):
     profile_for(user_id)
     hist = history_frame(user_id)
-    return {"items": [serialize(row, "rating") for _, row in hist.iterrows()]}
+    return {"items": serialize_frame(hist, rating_field="rating", resolve_limit=16)}
 
 
 @app.get("/api/movies")
@@ -273,7 +299,7 @@ def search_movies(q: str = "", limit: int = Query(48, ge=1, le=100)):
         term = q.strip().casefold()
         rows = rows.loc[rows.title.str.casefold().str.contains(term, regex=False) | rows.genres.str.casefold().str.contains(term, regex=False)]
     rows = rows.sort_values(["count", "score"], ascending=False).head(limit)
-    return {"items": [serialize(row) for _, row in rows.iterrows()]}
+    return {"items": serialize_frame(rows, resolve_limit=24)}
 
 
 @app.post("/api/users/{user_id}/ratings/{movie_id}")
@@ -310,6 +336,16 @@ def get_preferences(user_id: int):
         conn.close()
 
 
+@app.post("/api/users/{user_id}/preferences")
+def update_preferences(user_id: int, body: OnboardingBody):
+    profile_for(user_id)
+    conn = db()
+    try:
+        return save_user_preferences(conn, user_id, body.liked_genres, body.excluded_genres)
+    finally:
+        conn.close()
+
+
 @app.post("/api/users/{user_id}/onboarding/movies")
 def onboarding_movies(user_id: int, body: OnboardingBody):
     profile_for(user_id)
@@ -333,10 +369,19 @@ def onboarding_movies(user_id: int, body: OnboardingBody):
     )
     return {
         "preferences": prefs,
-        "items": [serialize(row) for _, row in rows.iterrows()],
+        "items": serialize_frame(rows),
     }
 
 
 @app.get("/api/streaming/trending")
 def streaming_trending():
-    return read_streaming_trending()
+    payload = read_streaming_trending()
+    movies = payload.get("top_movies") or []
+    if movies:
+        ids = [int(m["movie_id"]) for m in movies if m.get("movie_id") is not None]
+        poster_map = resolve_posters_for_ids(ids, max_fetch=12)
+        payload["top_movies"] = [
+            {**m, "poster_url": poster_map.get(int(m["movie_id"])) if m.get("movie_id") is not None else None}
+            for m in movies
+        ]
+    return payload
