@@ -55,6 +55,7 @@ class ALSFoldingInEngine:
         self.reg_param = float(reg_param if reg_param is not None else _load_reg_param())
         self.movie_ids: np.ndarray = np.empty(0, dtype=np.int64)
         self.item_matrix: np.ndarray = np.empty((0, 0), dtype=np.float64)
+        self.item_norm_matrix: np.ndarray = np.empty((0, 0), dtype=np.float64)
         self.movie_id_to_idx: dict[int, int] = {}
         self.rank: int = 0
         self.is_ready: bool = False
@@ -75,6 +76,9 @@ class ALSFoldingInEngine:
 
         self.movie_ids = df["id"].to_numpy(dtype=np.int64)
         self.item_matrix = np.vstack(df["features"].to_numpy()).astype(np.float64, copy=False)
+        norms = np.linalg.norm(self.item_matrix, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        self.item_norm_matrix = self.item_matrix / norms
         self.rank = int(self.item_matrix.shape[1])
         self.movie_id_to_idx = {int(mid): idx for idx, mid in enumerate(self.movie_ids)}
         # Warm-up BLAS để request đầu tiên trong buổi demo đạt độ trễ < 1 ms
@@ -167,6 +171,58 @@ class ALSFoldingInEngine:
                 "candidate_movies": int(len(self.movie_ids)),
                 "solve_ms": round(solve_ms, 4),
                 "total_ms": round(total_ms, 4),
+            },
+        }
+
+    def similar_items(
+        self,
+        movie_id: int,
+        exclude_movie_ids: set[int] | None = None,
+        limit: int = 16,
+    ) -> dict[str, Any] | None:
+        """Tính Top-`limit` phim tương đồng nhất theo Cosine Similarity trên ma trận itemFactors."""
+        if not self.is_ready:
+            return None
+
+        idx = self.movie_id_to_idx.get(int(movie_id))
+        if idx is None:
+            return None
+
+        t_start = time.perf_counter()
+        sims = self.item_norm_matrix @ self.item_norm_matrix[idx]
+
+        excluded = set(exclude_movie_ids or ())
+        excluded.add(int(movie_id))
+        mask_indices = [self.movie_id_to_idx[mid] for mid in excluded if mid in self.movie_id_to_idx]
+        if mask_indices:
+            sims[mask_indices] = -np.inf
+
+        valid_count = int(np.isfinite(sims).sum())
+        k = min(max(1, int(limit)), valid_count)
+        if k == 0:
+            return None
+
+        if k < len(sims):
+            top_part = np.argpartition(sims, -k)[-k:]
+            top_indices = top_part[np.argsort(sims[top_part])[::-1]]
+        else:
+            top_indices = np.argsort(sims)[::-1][:k]
+
+        solve_ms = (time.perf_counter() - t_start) * 1000.0
+        items = [
+            {
+                "movie_id": int(self.movie_ids[i]),
+                "similarity": round(float(sims[i]), 4),
+            }
+            for i in top_indices
+        ]
+        return {
+            "items": items,
+            "meta": {
+                "algorithm": "ALS Item Cosine Similarity",
+                "seed_movie_id": int(movie_id),
+                "rank": self.rank,
+                "solve_ms": round(solve_ms, 4),
             },
         }
 
