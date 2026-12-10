@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from src.web.als_folding_in import MODEL_DIR, get_folding_in_engine
 from src.web.onboarding_and_streaming import (
+    _parse_genre_tokens,
     filter_frame_by_excluded_genres,
     list_available_genres,
     load_user_preferences,
@@ -21,6 +22,7 @@ from src.web.onboarding_and_streaming import (
     save_user_preferences,
     select_onboarding_movies,
 )
+from src.web.movie_details_service import get_movie_details
 from src.web.parquet_loader import read_parquet_for_web, warm_web_caches_via_spark
 from src.web.poster_service import get_cached_poster, resolve_posters_for_ids
 
@@ -51,6 +53,7 @@ class RatingBody(BaseModel):
 class OnboardingBody(BaseModel):
     liked_genres: list[str] = Field(default_factory=list)
     excluded_genres: list[str] = Field(default_factory=list)
+    exclude_movie_ids: list[int] = Field(default_factory=list)
     limit: int = Field(default=8, ge=4, le=16)
 
 
@@ -108,8 +111,31 @@ def data() -> dict[str, Any]:
     prior = float(ratings.rating.mean())
     stats["score"] = (stats["mean"] * stats["count"] + 30 * prior) / (stats["count"] + 30)
     catalog = movies.merge(stats, on="movieId", how="left").fillna({"mean": 0, "count": 0, "score": 0})
-    return {"movies": movies, "ratings": ratings, "catalog": catalog, "gold": gold,
-            "gold_users": set(map(int, gold.userId.unique())), "max_id": int(ratings.userId.max())}
+    catalog_sorted = catalog.sort_values(["count", "score"], ascending=False).reset_index(drop=True)
+    search_index: list[tuple[str, str, dict[str, Any]]] = []
+    for row in catalog_sorted.itertuples(index=False):
+        title_str = str(row.title or "Unknown")
+        genres_str = str(row.genres or "")
+        search_index.append(
+            (
+                title_str.casefold(),
+                genres_str.casefold(),
+                {
+                    "movie_id": int(row.movieId),
+                    "title": title_str,
+                    "year": int(row.year) if pd.notna(row.year) else None,
+                    "genres": genres_str,
+                    "average_rating": round(float(row.mean or 0), 2),
+                    "rating_count": int(row.count or 0),
+                    "score": round(float(row.score or 0), 2),
+                    "similarity": None,
+                    "user_rating": None,
+                    "rated_at": None,
+                },
+            )
+        )
+    return {"movies": movies, "ratings": ratings, "catalog": catalog, "search_index": search_index,
+            "gold": gold, "gold_users": set(map(int, gold.userId.unique())), "max_id": int(ratings.userId.max())}
 
 
 def local_user(user_id: int):
@@ -160,6 +186,7 @@ def serialize(
     year = row.get("year")
     movie_id = int(row.get("movieId", row.get("movie_id")))
     poster_url = (poster_map or {}).get(movie_id) or get_cached_poster(movie_id)
+    sim_val = row.get("similarity")
     return {
         "movie_id": movie_id,
         "title": str(row.get("title", "Unknown")),
@@ -168,6 +195,7 @@ def serialize(
         "average_rating": round(float(row.get("mean", 0) or 0), 2),
         "rating_count": int(row.get("count", 0) or 0),
         "score": round(float(row.get("predicted_rating", row.get("score", 0)) or 0), 2),
+        "similarity": round(float(sim_val), 4) if sim_val is not None and pd.notna(sim_val) else None,
         "user_rating": round(float(row.get(rating_field, 0) or 0), 1) if rating_field else None,
         "rated_at": int(row["timestamp"]) if "timestamp" in row and pd.notna(row["timestamp"]) else None,
         "poster_url": poster_url,
@@ -289,17 +317,206 @@ def recommendations(user_id: int, limit: int = Query(12, ge=1, le=40)):
 def get_history(user_id: int):
     profile_for(user_id)
     hist = history_frame(user_id)
-    return {"items": serialize_frame(hist, rating_field="rating", resolve_limit=16)}
+    return {"items": serialize_frame(hist, rating_field="rating", resolve_limit=36)}
+
+
+@app.get("/api/movies/{movie_id}/similar")
+def similar_movies(
+    movie_id: int,
+    limit: int = Query(6, ge=1, le=18),
+    user_id: int | None = Query(default=None, gt=0),
+):
+    d = data()
+    movie_row = d["catalog"].loc[d["catalog"].movieId == movie_id]
+    if movie_row.empty:
+        raise HTTPException(404, "Không tìm thấy phim.")
+
+    excluded_genres: list[str] = []
+    seen: set[int] = {movie_id}
+    if user_id is not None:
+        conn = db()
+        try:
+            excluded_genres = load_user_preferences(conn, user_id)["excluded_genres"]
+        finally:
+            conn.close()
+
+    engine = get_folding_in_engine()
+    if engine.is_ready and movie_id in engine.movie_id_to_idx:
+        fetch_k = min(limit * 4, 60) if excluded_genres else limit + 4
+        sim_res = engine.similar_items(movie_id, exclude_movie_ids=seen, limit=fetch_k)
+        if sim_res and sim_res["items"]:
+            sim_df = pd.DataFrame(sim_res["items"]).rename(columns={"movie_id": "movieId"})
+            merged = sim_df.merge(d["catalog"], on="movieId", how="left")
+            merged = filter_frame_by_excluded_genres(merged, excluded_genres).head(limit)
+            if not merged.empty:
+                return {
+                    "source": "als_cosine",
+                    "meta": sim_res["meta"],
+                    "items": serialize_frame(merged, resolve_limit=limit),
+                }
+
+    # Fallback theo thể loại chung nếu phim chưa nằm trong tập itemFactors
+    seed_tokens = _parse_genre_tokens(str(movie_row.iloc[0].get("genres") or ""))
+    candidates = d["catalog"].loc[(d["catalog"].movieId != movie_id) & (d["catalog"]["count"] >= 30)]
+    candidates = filter_frame_by_excluded_genres(candidates, excluded_genres)
+    if seed_tokens and not candidates.empty:
+        candidates = candidates.copy()
+        candidates["_overlap"] = candidates["genres"].apply(
+            lambda text: len(seed_tokens & _parse_genre_tokens(text))
+        )
+        candidates = candidates.loc[candidates["_overlap"] > 0].sort_values(
+            ["_overlap", "score", "count"], ascending=False
+        )
+    else:
+        candidates = candidates.sort_values(["score", "count"], ascending=False)
+    return {
+        "source": "genre_fallback",
+        "meta": {"algorithm": "Thể loại tương đồng (Fallback)"},
+        "items": serialize_frame(candidates.head(limit), resolve_limit=limit),
+    }
+
+
+CURATED_GENRE_ROWS: list[tuple[str, str]] = [
+    ("Action", "Hành động & Phiêu lưu"),
+    ("Sci-Fi", "Khoa học Viễn tưởng"),
+    ("Drama", "Tâm lý & Chính kịch"),
+    ("Thriller", "Kịch tính & Giật gân"),
+    ("Comedy", "Hài hước chọn lọc"),
+    ("Animation", "Hoạt hình & Gia đình"),
+    ("Romance", "Lãng mạn"),
+]
+
+
+@app.get("/api/users/{user_id}/home-rows")
+def home_rows(user_id: int, limit: int = Query(14, ge=4, le=24)):
+    profile_for(user_id)
+    d = data()
+    hist = history_frame(user_id)
+    seen = set(map(int, hist.movie_id)) if not hist.empty else set()
+
+    conn = db()
+    try:
+        prefs = load_user_preferences(conn, user_id)
+    finally:
+        conn.close()
+
+    excluded_genres = prefs["excluded_genres"]
+    excluded_set = {g.strip().casefold() for g in excluded_genres if g and g.strip()}
+    liked_genres = prefs["liked_genres"]
+    engine = get_folding_in_engine()
+
+    because_you_liked: dict[str, Any] | None = None
+    if not hist.empty and engine.is_ready:
+        favs = hist.loc[hist["rating"] >= 4.0].sort_values(["timestamp", "rating"], ascending=False)
+        if favs.empty:
+            favs = hist.sort_values(["rating", "timestamp"], ascending=False)
+        for seed in favs.itertuples(index=False):
+            seed_id = int(seed.movie_id)
+            if seed_id not in engine.movie_id_to_idx:
+                continue
+            fetch_k = min(limit * 4, 80) if excluded_genres else limit + 6
+            sim_res = engine.similar_items(seed_id, exclude_movie_ids=seen, limit=fetch_k)
+            if not sim_res or not sim_res["items"]:
+                continue
+            sim_df = pd.DataFrame(sim_res["items"]).rename(columns={"movie_id": "movieId"})
+            merged = sim_df.merge(d["catalog"], on="movieId", how="left")
+            merged = filter_frame_by_excluded_genres(merged, excluded_genres).head(limit)
+            if merged.empty:
+                continue
+            because_you_liked = {
+                "id": f"because-{seed_id}",
+                "title": f"Vì bạn đã thích {seed.title}",
+                "badge": f"ALS Cosine • {sim_res['meta']['solve_ms']:.2f} ms",
+                "seed_movie": {
+                    "movie_id": seed_id,
+                    "title": str(seed.title),
+                    "user_rating": round(float(seed.rating), 1),
+                },
+                "items": serialize_frame(merged, resolve_limit=16),
+            }
+            break
+
+    genre_labels = dict(CURATED_GENRE_ROWS)
+    candidate_genres: list[tuple[str, str]] = []
+    seen_genres: set[str] = set()
+    for g in liked_genres:
+        key = g.strip()
+        if key and key.casefold() not in excluded_set and key.casefold() not in seen_genres:
+            seen_genres.add(key.casefold())
+            candidate_genres.append((key, genre_labels.get(key, f"Thể loại {key}")))
+    for g, label in CURATED_GENRE_ROWS:
+        if g.casefold() not in excluded_set and g.casefold() not in seen_genres:
+            seen_genres.add(g.casefold())
+            candidate_genres.append((g, label))
+
+    base_catalog = d["catalog"].loc[(~d["catalog"].movieId.isin(seen)) & (d["catalog"]["count"] >= 30)]
+    base_catalog = filter_frame_by_excluded_genres(base_catalog, excluded_genres)
+
+    genre_rows: list[dict[str, Any]] = []
+    for genre_key, row_title in candidate_genres:
+        if len(genre_rows) >= 3:
+            break
+        target_cf = genre_key.casefold()
+        mask = base_catalog["genres"].apply(
+            lambda text: any(tok.casefold() == target_cf for tok in _parse_genre_tokens(text))
+        )
+        matched = base_catalog.loc[mask].sort_values(["score", "count"], ascending=False).head(limit)
+        if matched.empty:
+            continue
+        genre_rows.append(
+            {
+                "id": f"genre-{genre_key.lower()}",
+                "genre": genre_key,
+                "title": row_title,
+                "badge": genre_key,
+                "items": serialize_frame(matched, resolve_limit=14),
+            }
+        )
+
+    return {
+        "because_you_liked": because_you_liked,
+        "genre_rows": genre_rows,
+    }
+
+
+@app.get("/api/movies/{movie_id}/details")
+def movie_details(movie_id: int):
+    d = data()
+    if d["movies"].loc[d["movies"].movieId == movie_id].empty:
+        raise HTTPException(404, "Không tìm thấy phim.")
+    return get_movie_details(movie_id)
 
 
 @app.get("/api/movies")
 def search_movies(q: str = "", limit: int = Query(48, ge=1, le=100)):
-    rows = data()["catalog"]
-    if q.strip():
-        term = q.strip().casefold()
-        rows = rows.loc[rows.title.str.casefold().str.contains(term, regex=False) | rows.genres.str.casefold().str.contains(term, regex=False)]
-    rows = rows.sort_values(["count", "score"], ascending=False).head(limit)
-    return {"items": serialize_frame(rows, resolve_limit=24)}
+    search_index = data()["search_index"]
+    term = q.strip().casefold()
+    results: list[dict[str, Any]] = []
+    if term:
+        for title_cf, genres_cf, item in search_index:
+            if term in title_cf or term in genres_cf:
+                results.append({**item, "poster_url": get_cached_poster(item["movie_id"])})
+                if len(results) >= limit:
+                    break
+    else:
+        for _, _, item in search_index[:limit]:
+            results.append({**item, "poster_url": get_cached_poster(item["movie_id"])})
+    return {"items": results}
+
+
+@app.get("/api/posters")
+def batch_posters(ids: str = Query("")):
+    raw_ids: list[int] = []
+    for part in ids.split(","):
+        part = part.strip()
+        if part.isdigit():
+            raw_ids.append(int(part))
+            if len(raw_ids) >= 48:
+                break
+    if not raw_ids:
+        return {"posters": {}}
+    poster_map = resolve_posters_for_ids(raw_ids, max_fetch=24)
+    return {"posters": {str(mid): url for mid, url in poster_map.items() if url}}
 
 
 @app.post("/api/users/{user_id}/ratings/{movie_id}")
@@ -352,6 +569,7 @@ def onboarding_movies(user_id: int, body: OnboardingBody):
     d = data()
     hist = history_frame(user_id)
     seen = set(map(int, hist.movie_id)) if not hist.empty else set()
+    seen.update(int(mid) for mid in body.exclude_movie_ids)
     conn = db()
     try:
         prefs = save_user_preferences(conn, user_id, body.liked_genres, body.excluded_genres)
