@@ -61,3 +61,24 @@
      - Chỉ rõ thanh thông số kỹ thuật đã chuyển sang **`ALS Folding-in (Online Ridge)`**, độ trễ giải nghiệm `< 1 ms`, bộ lọc **Đã loại: Horror** đang hoạt động, và danh sách gợi ý đổi ngay theo gu vừa chọn!
 3. **Phút 3 — Speed Layer (Apache Spark Structured Streaming):**
    - Mở mục **Xu hướng Luồng** → chỉ rõ thông số `Watermark 10 phút`, `Sliding Window 10 phút / trượt 2 phút`, biểu đồ **Top phim thịnh hành** và **Nhật ký micro-batch** cập nhật liên tục mỗi 3 giây.
+
+---
+
+## 4. Nâng cấp Giao diện Netflix, Chi tiết Phim & Tối ưu Tìm kiếm
+
+### 4.1. Backend (`src/web/`)
+- **`src/web/als_folding_in.py`:** Chuẩn hóa L2 `item_norm_matrix` và bổ sung `similar_items()` tính Top phim tương đồng theo **ALS Item Cosine Similarity** (`< 2 ms`).
+- **`src/web/movie_details_service.py` (tạo mới):** Tra cứu tóm tắt nội dung chính, thời lượng, đạo diễn, diễn viên, điểm IMDb theo `imdbId` (`data/bronze/links.csv`) với cơ chế cache SQLite (`movie_details` trong `data/user_app.sqlite3`), kết hợp Top tag cộng đồng từ `data/silver/tags_cleaned.parquet`.
+- **`src/web/api.py`:**
+  - Thêm `GET /api/users/{user_id}/home-rows` (hàng *"Vì bạn đã thích..."* từ phim user chấm cao + 3 hàng thể loại có lọc loại trừ).
+  - Thêm `GET /api/movies/{movie_id}/similar` (lưới *"Phim tương tự bạn có thể thích"* từ `itemFactors`, fallback theo thể loại).
+  - Thêm `GET /api/movies/{movie_id}/details` (nội dung chính + credits + tag cộng đồng).
+  - Tối ưu `GET /api/movies` bằng `search_index` dựng sẵn trong RAM (dừng sớm theo `limit`, không block chờ mạng) kèm `GET /api/posters` nạp bù poster nền.
+  - Bổ sung `exclude_movie_ids` cho `POST /api/users/{user_id}/onboarding/movies` để bỏ qua phim thật sự khi Onboarding.
+
+### 4.2. Frontend (`frontend/src/App.jsx` & `frontend/src/styles.css`)
+- **Top Navbar chuẩn Netflix & Responsive:** Thay sidebar cố định bằng thanh header ngang (trong suốt trên Hero ở đầu trang, chuyển đen mờ `rgba(18, 18, 18, 0.97)` khi cuộn), kính lúp tìm kiếm mở rộng, Avatar Dropdown đổi hồ sơ dùng được cả trên desktop và mobile (`.mobile-bottom-nav`).
+- **Full-Bleed Billboard Hero:** Banner tràn toàn chiều rộng (`min-height: 465px`) kèm đoạn mô tả ngắn tự sinh theo ngữ cảnh thuật toán (`Spark ALS` / `ALS Folding-in` / `Phổ biến`).
+- **Hàng phim chủ đề & Carousel (`MovieRail`):** Thêm nút cuộn Trái/Phải (`‹` / `›`) khi hover, hàng *"Vì bạn đã thích..."*, 3 hàng thể loại nổi bật, badge phân biệt `● LIVE` vs `Snapshot cuối` cho Streaming.
+- **Modal chi tiết (`MovieDetailModal`):** Hỗ trợ phím `Esc`, khóa cuộn nền, pill thể loại, tóm tắt nội dung chính + đạo diễn/diễn viên + `#tag cộng đồng`, và lưới 6 *"Phim tương tự"* bấm chuyển tiếp trực tiếp.
+- **Onboarding 1–5★ & Tìm kiếm tức thì:** Cho phép tự chấm `1–5★` trực tiếp trên thẻ, nút `Bỏ qua` không ghi đánh giá giả, căn đều poster `2:3`, và tìm kiếm kèm `AbortController` + nạp poster nền.

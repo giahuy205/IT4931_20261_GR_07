@@ -29,7 +29,7 @@ Hệ thống kết hợp **Kiến trúc Hồ dữ liệu Phân tầng Medallion 
   * Job **Apache Spark Structured Streaming** (`trending_stream_job.py`) thực hiện Stream Validation, **Watermark 10 phút**, **Sliding Window 10 phút trượt 2 phút**, xuất bảng `data/gold_streaming/trending_movies.parquet` và snapshot `trending_latest.json`.
 * **Lớp Phục vụ & Giao diện (`src/dashboard/` & `src/web/` + `frontend/`):**
   * **Streamlit Dashboard (`src/dashboard/app_week4.py`):** Giao diện 6 tab phục vụ báo cáo tiến độ, trực quan hóa EDA, benchmark lưu trữ, đối sánh mô hình và demo gợi ý.
-  * **Ứng dụng Web Demo (`src/web/` + `frontend/`):** Backend **FastAPI** + Frontend **React/Vite** tách biệt luồng dữ liệu, tích hợp **ALS Folding-in** (`< 1 ms`), Onboarding chọn thể loại yêu thích/loại trừ, lưu hồ sơ & đánh giá mới tại `data/user_app.sqlite3`, và xem Top phim thịnh hành thời gian thực.
+  * **Ứng dụng Web Demo (`src/web/` + `frontend/`):** Backend **FastAPI** + Frontend **React/Vite** giao diện Netflix-style (Top Navbar, Full-bleed Billboard Hero, các hàng chủ đề *"Vì bạn đã thích..."* tính Cosine Similarity trên `itemFactors` & theo thể loại), tích hợp **ALS Folding-in** (`< 1 ms`), Onboarding chọn thể loại & tự chấm 1–5★, Modal xem nội dung chính + tag cộng đồng + *"Phim tương tự"*, tìm kiếm pre-index tốc độ cao, lưu hồ sơ/đánh giá tại `data/user_app.sqlite3`, và theo dõi Top phim thịnh hành `LIVE` / `Snapshot cuối`.
 
 ---
 
@@ -198,9 +198,11 @@ Truy cập tại: `http://localhost:5173`
 │   │   └── trending_stream_job.py            # Spark Structured Streaming (Watermark + Sliding Window)
 │   ├── web/
 │   │   ├── api.py                            # FastAPI service cho Web Demo
-│   │   ├── als_folding_in.py                 # ALS Folding-in (Weighted Ridge Regression < 1 ms)
+│   │   ├── als_folding_in.py                 # ALS Folding-in (< 1 ms) & Item Cosine Similarity
+│   │   ├── movie_details_service.py          # Nội dung chính (on-demand + SQLite cache) & Top tags Silver
 │   │   ├── onboarding_and_streaming.py       # Chọn thể loại Onboarding & đọc snapshot Streaming
 │   │   ├── parquet_loader.py                 # Nạp Parquet với fallback tự động sang Spark + cache
+│   │   ├── poster_service.py                 # Tra cứu & cache poster IMDb theo nhu cầu
 │   │   └── README.md
 │   ├── dashboard/
 │   │   ├── app_week4.py                      # Dashboard Streamlit báo cáo 6 tabs
