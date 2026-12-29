@@ -1,161 +1,314 @@
 {
   "status": "active",
   "engine": "Apache Spark Structured Streaming (Speed Layer)",
-  "updated_at": "2026-12-01 20:49:51 UTC",
-  "batch_id": 2,
-  "processing_ms": 1967.7,
+  "updated_at": "2026-12-29 17:47:56 UTC",
+  "batch_id": 360,
+  "processing_ms": 1289.1,
   "config": {
     "watermark": "10 minutes",
     "window_duration": "10 minutes",
     "slide_duration": "2 minutes",
-    "trigger": "availableNow",
+    "trigger": "3 seconds",
     "validation_rules": "userId > 0, movieId > 0, 0.5 <= rating <= 5.0, non-null",
     "sink_parquet": "data/gold_streaming/trending_movies.parquet"
   },
   "current_window": {
-    "window_start": "2026-12-01 20:44:00",
-    "window_end": "2026-12-01 20:54:00",
-    "total_events": 1764,
-    "active_movies": 831,
-    "mean_rating": 3.51
+    "window_start": "2026-12-29 17:26:00",
+    "window_end": "2026-12-29 17:36:00",
+    "total_events": 48184,
+    "active_movies": 3935,
+    "mean_rating": 3.38
   },
   "top_movies": [
     {
       "rank": 1,
-      "movie_id": 1196,
-      "title": "Star Wars: Episode V - The Empire Strikes Back",
-      "year": 1980,
-      "genres": "Action, Adventure, Sci-Fi",
-      "rating_count": 56,
-      "avg_rating": 4.07
+      "movie_id": 2858,
+      "title": "American Beauty",
+      "year": 1999,
+      "genres": "Drama, Romance",
+      "rating_count": 661,
+      "avg_rating": 4.1
     },
     {
       "rank": 2,
-      "movie_id": 527,
-      "title": "Schindler's List",
-      "year": 1993,
-      "genres": "Drama, War",
-      "rating_count": 52,
-      "avg_rating": 4.32
+      "movie_id": 592,
+      "title": "Batman",
+      "year": 1989,
+      "genres": "Action, Crime, Thriller",
+      "rating_count": 657,
+      "avg_rating": 3.4
     },
     {
       "rank": 3,
-      "movie_id": 2959,
-      "title": "Fight Club",
-      "year": 1999,
-      "genres": "Action, Crime, Drama, Thriller",
-      "rating_count": 51,
-      "avg_rating": 4.42
+      "movie_id": 608,
+      "title": "Fargo",
+      "year": 1996,
+      "genres": "Comedy, Crime, Drama, Thriller",
+      "rating_count": 654,
+      "avg_rating": 4.16
     },
     {
       "rank": 4,
+      "movie_id": 4993,
+      "title": "Lord of the Rings: The Fellowship of the Ring, The",
+      "year": 2001,
+      "genres": "Adventure, Fantasy",
+      "rating_count": 654,
+      "avg_rating": 3.99
+    },
+    {
+      "rank": 5,
+      "movie_id": 1210,
+      "title": "Star Wars: Episode VI - Return of the Jedi",
+      "year": 1983,
+      "genres": "Action, Adventure, Sci-Fi",
+      "rating_count": 654,
+      "avg_rating": 3.86
+    },
+    {
+      "rank": 6,
+      "movie_id": 150,
+      "title": "Apollo 13",
+      "year": 1995,
+      "genres": "Adventure, Drama, IMAX",
+      "rating_count": 654,
+      "avg_rating": 3.82
+    },
+    {
+      "rank": 7,
       "movie_id": 50,
       "title": "Usual Suspects, The",
       "year": 1995,
       "genres": "Crime, Mystery, Thriller",
-      "rating_count": 51,
-      "avg_rating": 4.31
-    },
-    {
-      "rank": 5,
-      "movie_id": 2571,
-      "title": "Matrix, The",
-      "year": 1999,
-      "genres": "Action, Sci-Fi, Thriller",
-      "rating_count": 51,
-      "avg_rating": 4.31
-    },
-    {
-      "rank": 6,
-      "movie_id": 356,
-      "title": "Forrest Gump",
-      "year": 1994,
-      "genres": "Comedy, Drama, Romance, War",
-      "rating_count": 46,
-      "avg_rating": 4.07
-    },
-    {
-      "rank": 7,
-      "movie_id": 589,
-      "title": "Terminator 2: Judgment Day",
-      "year": 1991,
-      "genres": "Action, Sci-Fi",
-      "rating_count": 46,
-      "avg_rating": 4.05
+      "rating_count": 645,
+      "avg_rating": 4.25
     },
     {
       "rank": 8,
-      "movie_id": 480,
-      "title": "Jurassic Park",
-      "year": 1993,
-      "genres": "Action, Adventure, Sci-Fi, Thriller",
-      "rating_count": 46,
-      "avg_rating": 3.55
+      "movie_id": 1,
+      "title": "Toy Story",
+      "year": 1995,
+      "genres": "Adventure, Animation, Children, Comedy, Fantasy",
+      "rating_count": 645,
+      "avg_rating": 3.81
     },
     {
       "rank": 9,
-      "movie_id": 260,
-      "title": "Star Wars: Episode IV - A New Hope",
-      "year": 1977,
-      "genres": "Action, Adventure, Sci-Fi",
-      "rating_count": 41,
-      "avg_rating": 4.1
+      "movie_id": 1270,
+      "title": "Back to the Future",
+      "year": 1985,
+      "genres": "Adventure, Comedy, Sci-Fi",
+      "rating_count": 644,
+      "avg_rating": 3.99
     },
     {
       "rank": 10,
-      "movie_id": 110,
-      "title": "Braveheart",
+      "movie_id": 47,
+      "title": "Seven (a.k.a. Se7en)",
       "year": 1995,
-      "genres": "Action, Drama, War",
-      "rating_count": 38,
-      "avg_rating": 4.0
+      "genres": "Mystery, Thriller",
+      "rating_count": 626,
+      "avg_rating": 4.06
     },
     {
       "rank": 11,
-      "movie_id": 593,
-      "title": "Silence of the Lambs, The",
-      "year": 1991,
-      "genres": "Crime, Horror, Thriller",
-      "rating_count": 37,
-      "avg_rating": 4.04
+      "movie_id": 7153,
+      "title": "Lord of the Rings: The Return of the King, The",
+      "year": 2003,
+      "genres": "Action, Adventure, Drama, Fantasy",
+      "rating_count": 625,
+      "avg_rating": 4.13
     },
     {
       "rank": 12,
-      "movie_id": 318,
-      "title": "Shawshank Redemption, The",
-      "year": 1994,
-      "genres": "Crime, Drama",
-      "rating_count": 36,
-      "avg_rating": 4.39
+      "movie_id": 457,
+      "title": "Fugitive, The",
+      "year": 1993,
+      "genres": "Thriller",
+      "rating_count": 617,
+      "avg_rating": 4.03
     }
   ],
   "batch_history": [
     {
-      "batch_id": 0,
-      "processed_at": "2026-12-01 20:49:45 UTC",
-      "window_end": "2026-12-01 20:54:00",
-      "events_in_window": 588,
-      "active_movies": 342,
-      "processing_ms": 5137.2,
-      "top_movie": "Forrest Gump"
+      "batch_id": 341,
+      "processed_at": "2026-12-29 17:46:21 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 4705.4,
+      "top_movie": "American Beauty"
     },
     {
-      "batch_id": 1,
-      "processed_at": "2026-12-01 20:49:49 UTC",
-      "window_end": "2026-12-01 20:54:00",
-      "events_in_window": 1176,
-      "active_movies": 606,
-      "processing_ms": 2210.0,
-      "top_movie": "Forrest Gump"
+      "batch_id": 342,
+      "processed_at": "2026-12-29 17:46:27 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 3269.1,
+      "top_movie": "American Beauty"
     },
     {
-      "batch_id": 2,
-      "processed_at": "2026-12-01 20:49:51 UTC",
-      "window_end": "2026-12-01 20:54:00",
-      "events_in_window": 1764,
-      "active_movies": 831,
-      "processing_ms": 1967.7,
-      "top_movie": "Star Wars: Episode V - The Empire Strikes Back"
+      "batch_id": 343,
+      "processed_at": "2026-12-29 17:46:30 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1507.2,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 344,
+      "processed_at": "2026-12-29 17:46:32 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1239.3,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 345,
+      "processed_at": "2026-12-29 17:46:34 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1254.7,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 346,
+      "processed_at": "2026-12-29 17:46:37 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1268.0,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 347,
+      "processed_at": "2026-12-29 17:46:40 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1225.8,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 348,
+      "processed_at": "2026-12-29 17:46:44 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1394.7,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 349,
+      "processed_at": "2026-12-29 17:46:47 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1232.1,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 350,
+      "processed_at": "2026-12-29 17:46:50 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1413.6,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 351,
+      "processed_at": "2026-12-29 17:46:59 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 6293.2,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 352,
+      "processed_at": "2026-12-29 17:47:08 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 5502.6,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 353,
+      "processed_at": "2026-12-29 17:47:16 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 5200.2,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 354,
+      "processed_at": "2026-12-29 17:47:26 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 6327.4,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 355,
+      "processed_at": "2026-12-29 17:47:33 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 4334.9,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 356,
+      "processed_at": "2026-12-29 17:47:41 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 4550.9,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 357,
+      "processed_at": "2026-12-29 17:47:48 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 4441.8,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 358,
+      "processed_at": "2026-12-29 17:47:51 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1257.6,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 359,
+      "processed_at": "2026-12-29 17:47:53 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1210.6,
+      "top_movie": "American Beauty"
+    },
+    {
+      "batch_id": 360,
+      "processed_at": "2026-12-29 17:47:56 UTC",
+      "window_end": "2026-12-29 17:36:00",
+      "events_in_window": 48184,
+      "active_movies": 3935,
+      "processing_ms": 1289.1,
+      "top_movie": "American Beauty"
     }
   ]
 }

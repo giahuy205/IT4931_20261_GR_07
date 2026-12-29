@@ -329,8 +329,9 @@ function MovieRail({ children, variant = 'rail', depsKey = '' }) {
   );
 }
 
-function OnboardingStarBar({ onRate, onSkip }) {
+function OnboardingStarBar({ currentRating = 0, onRate, onSkip }) {
   const [hoverStar, setHoverStar] = useState(0);
+  const activeVal = hoverStar > 0 ? hoverStar : Number(currentRating || 0);
   return (
     <div className="quick-rate-row" onClick={(e) => e.stopPropagation()}>
       <div
@@ -343,7 +344,7 @@ function OnboardingStarBar({ onRate, onSkip }) {
           <button
             key={star}
             type="button"
-            className={`onb-star-btn ${hoverStar >= star ? 'lit' : ''}`}
+            className={`onb-star-btn ${activeVal >= star ? 'lit' : ''}`}
             onMouseEnter={() => setHoverStar(star)}
             onClick={() => onRate(star)}
             title={`Chấm ${star} sao`}
@@ -357,9 +358,9 @@ function OnboardingStarBar({ onRate, onSkip }) {
           type="button"
           className="onb-skip-btn"
           onClick={onSkip}
-          title="Bỏ qua phim này (không chấm điểm)"
+          title="Ẩn phim này khỏi danh sách mẫu"
         >
-          Bỏ qua
+          Ẩn
         </button>
       )}
     </div>
@@ -367,6 +368,7 @@ function OnboardingStarBar({ onRate, onSkip }) {
 }
 
 function MovieCard({ movie, onSelect, onQuickRate, onSkip, quickOnboarding = false }) {
+  const [hoverStar, setHoverStar] = useState(0);
   const scoreVal = movie.user_rating || movie.score || movie.average_rating;
   const badgeTop = scoreVal ? `★ ${Number(scoreVal).toFixed(1)}` : null;
   const badgeUser = movie.user_rating ? `Đã chấm ${movie.user_rating.toFixed(1)}★` : null;
@@ -391,11 +393,16 @@ function MovieCard({ movie, onSelect, onQuickRate, onSkip, quickOnboarding = fal
               </>
             ) : (
               <>
-                <div className="star-strip" title="Chấm nhanh">
+                <div
+                  className="star-strip"
+                  title="Chấm nhanh"
+                  onMouseLeave={() => setHoverStar(0)}
+                >
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
-                      className="star-mini"
+                      className={`star-mini ${hoverStar >= star ? 'lit' : ''}`}
+                      onMouseEnter={() => setHoverStar(star)}
                       onClick={() => onQuickRate(movie.movie_id, star)}
                       title={`Chấm ${star}.0 sao`}
                     >
@@ -403,7 +410,11 @@ function MovieCard({ movie, onSelect, onQuickRate, onSkip, quickOnboarding = fal
                     </button>
                   ))}
                 </div>
-                <button className="btn-link" style={{ color: '#fff', fontSize: 11 }} onClick={() => onSelect(movie)}>
+                <button
+                  className="btn-link"
+                  style={{ color: '#fff', fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }}
+                  onClick={() => onSelect(movie)}
+                >
                   Chi tiết
                 </button>
               </>
@@ -420,6 +431,7 @@ function MovieCard({ movie, onSelect, onQuickRate, onSkip, quickOnboarding = fal
         </div>
         {quickOnboarding && onQuickRate && (
           <OnboardingStarBar
+            currentRating={movie.user_rating || 0}
             onRate={(star) => onQuickRate(movie.movie_id, star)}
             onSkip={onSkip ? () => onSkip(movie.movie_id) : null}
           />
@@ -456,6 +468,43 @@ function isStreamLive(updatedAt) {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return false;
   return Date.now() - ts <= 120000;
+}
+
+function formatVietnamTime(utcStr) {
+  if (!utcStr || typeof utcStr !== 'string') return '';
+  const clean = utcStr.trim().replace(/\s*UTC$/i, '').trim();
+  const base = /^\d{4}-\d{2}-\d{2}T/.test(clean) ? clean : clean.replace(' ', 'T');
+  const iso = base.endsWith('Z') ? base : `${base}Z`;
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return utcStr.trim();
+  return (
+    new Intl.DateTimeFormat('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date(ts)) + ' (GMT+7)'
+  );
+}
+
+function smoothScrollToTop(duration = 420) {
+  const startY = window.scrollY || document.documentElement.scrollTop || 0;
+  if (startY <= 0) return;
+  const startTime = performance.now();
+  function step(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(1, elapsed / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    window.scrollTo(0, Math.round(startY * (1 - eased)));
+    if (progress < 1) {
+      requestAnimationFrame(step);
+    }
+  }
+  requestAnimationFrame(step);
 }
 
 function buildModalReason(movie, engineSource) {
@@ -682,7 +731,7 @@ function MovieDetailModal({ movie, userId, engineSource, withUserRating, onClose
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: '#b3b3b3' }}>
-                  {savedScore ? 'CHỌN SỐ SAO MỚI (HỖ TRỢ NỬA SAO 0.5★)' : 'CHẤM SAO CHO PHIM NÀY (HỖ TRỢ NỬA SAO 0.5★)'}
+                  {savedScore ? 'CHỌN ĐÁNH GIÁ MỚI' : 'ĐÁNH GIÁ PHIM NÀY'}
                 </span>
                 {savedScore && (
                   <button className="btn-link" onClick={() => setIsEditing(false)}>
@@ -698,9 +747,7 @@ function MovieDetailModal({ movie, userId, engineSource, withUserRating, onClose
                   size={32}
                   idPrefix={`edit-${movie.movie_id}`}
                 />
-                <span style={{ fontSize: 12, color: '#888' }}>
-                  {saving ? 'Đang lưu...' : 'Bấm nửa trái/phải của ngôi sao để chấm'}
-                </span>
+                {saving && <span style={{ fontSize: 12, color: '#888' }}>Đang lưu...</span>}
               </div>
             </div>
           )}
@@ -708,7 +755,7 @@ function MovieDetailModal({ movie, userId, engineSource, withUserRating, onClose
           <div className="modal-similar-section">
             <div className="modal-similar-head">
               <h3>Phim tương tự bạn có thể thích</h3>
-              <span className="pill">ALS Cosine</span>
+              <span className="pill">Tương đồng nội dung</span>
             </div>
             {loadingSimilar ? (
               <div className="modal-similar-loading">Đang tìm phim tương tự…</div>
@@ -784,7 +831,7 @@ export default function App() {
 
   const [streamData, setStreamData] = useState(null);
   const [homeRows, setHomeRows] = useState({ because_you_liked: null, genre_rows: [] });
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [refreshSec, setRefreshSec] = useState(60);
   const [selectedMovie, setSelectedMovie] = useState(null);
 
   const authenticate = useCallback((profile, targetPage = 'home') => {
@@ -823,7 +870,7 @@ export default function App() {
         liked_genres: liked,
         excluded_genres: excluded,
         exclude_movie_ids: skipList,
-        limit: 8,
+        limit: 18,
       }),
     });
     setOnboardingMovies(res.items || []);
@@ -954,10 +1001,10 @@ export default function App() {
     if (page === 'streaming' || page === 'home') {
       loadStreaming();
     }
-    if (page !== 'streaming' || !autoRefresh) return;
-    const id = setInterval(loadStreaming, 3000);
+    if (page !== 'streaming' || refreshSec <= 0) return;
+    const id = setInterval(loadStreaming, refreshSec * 1000);
     return () => clearInterval(id);
-  }, [page, user, autoRefresh, loadStreaming]);
+  }, [page, user, refreshSec, loadStreaming]);
 
   useEffect(() => {
     if (!notice) return;
@@ -982,9 +1029,6 @@ export default function App() {
       if (query.trim()) {
         const res = await call(`/api/movies?q=${encodeURIComponent(query.trim())}&limit=48`);
         setSearchResults(res.items || []);
-      }
-      if (page === 'onboarding') {
-        await loadOnboarding(user.user_id, likedGenres, excludedGenres, skippedIds);
       }
       return true;
     } catch (err) {
@@ -1015,7 +1059,7 @@ export default function App() {
   };
 
   const toggleExcluded = (g) => {
-    setLikedGenres((prev) => prev.filter((x) => x !== g));
+    if (likedGenres.includes(g)) return;
     setExcludedGenres((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
   };
 
@@ -1109,7 +1153,7 @@ export default function App() {
     setSearchOpen(false);
     setNotice('');
     setProfileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    smoothScrollToTop(320);
     if (key === 'home' && user) refresh(user);
   };
 
@@ -1462,7 +1506,6 @@ export default function App() {
                       <div className="row-header">
                         <div className="row-header-left">
                           <h2>{homeRows.because_you_liked.title}</h2>
-                          <span className="pill">{homeRows.because_you_liked.badge}</span>
                         </div>
                       </div>
                       <MovieRail depsKey={`because-${homeRows.because_you_liked.id}-${homeRows.because_you_liked.items.length}`}>
@@ -1573,20 +1616,25 @@ export default function App() {
                     <div className="panel-row">
                       <small>Thể loại muốn ẩn ({excludedGenres.length})</small>
                       <div className="chip-list">
-                        {genres.map((g) => (
-                          <button
-                            key={`excl-${g.genre}`}
-                            className={`chip ${excludedGenres.includes(g.genre) ? 'excl' : ''}`}
-                            onClick={() => toggleExcluded(g.genre)}
-                          >
-                            {excludedGenres.includes(g.genre) ? '× ' : ''}
-                            {g.genre}
-                          </button>
-                        ))}
+                        {genres.map((g) => {
+                          const isLiked = likedGenres.includes(g.genre);
+                          return (
+                            <button
+                              key={`excl-${g.genre}`}
+                              disabled={isLiked}
+                              title={isLiked ? 'Đã chọn ở mục Yêu thích' : undefined}
+                              className={`chip ${excludedGenres.includes(g.genre) ? 'excl' : ''}`}
+                              onClick={() => toggleExcluded(g.genre)}
+                            >
+                              {excludedGenres.includes(g.genre) ? '× ' : ''}
+                              {g.genre}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
-                    <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <button
                         className="btn-glass"
                         onClick={async () => {
@@ -1599,8 +1647,35 @@ export default function App() {
                           }
                         }}
                       >
-                        Cập nhật 8 phim mẫu
+                        Cập nhật
                       </button>
+                      {(likedGenres.length > 0 || excludedGenres.length > 0 || skippedIds.length > 0) && (
+                        <button
+                          type="button"
+                          className="btn-link"
+                          style={{ padding: '8px 10px' }}
+                          onClick={async () => {
+                            const prevLiked = likedGenres;
+                            const prevExcl = excludedGenres;
+                            const prevSkipped = skippedIds;
+                            setLikedGenres([]);
+                            setExcludedGenres([]);
+                            setSkippedIds([]);
+                            try {
+                              await loadOnboarding(user.user_id, [], [], []);
+                              await refresh(user);
+                              setNotice('Đã đặt lại toàn bộ bộ lọc thể loại.');
+                            } catch (err) {
+                              setLikedGenres(prevLiked);
+                              setExcludedGenres(prevExcl);
+                              setSkippedIds(prevSkipped);
+                              setNotice(err?.message || 'Không đặt lại được bộ lọc.');
+                            }
+                          }}
+                        >
+                          Xóa bộ lọc
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1608,7 +1683,7 @@ export default function App() {
                     {onboardingMovies.map((m) => (
                       <MovieCard
                         key={m.movie_id}
-                        movie={m}
+                        movie={withUserRating({ ...m, _sourceType: 'onboarding' })}
                         quickOnboarding
                         onSelect={setSelectedMovie}
                         onQuickRate={rate}
@@ -1656,13 +1731,20 @@ export default function App() {
                       )}
                     </div>
                     <div className="stream-actions">
-                      <button
-                        className="btn-glass"
-                        style={{ padding: '7px 12px', fontSize: 12 }}
-                        onClick={() => setAutoRefresh((v) => !v)}
-                      >
-                        Tự động 3s: {autoRefresh ? 'BẬT' : 'TẮT'}
-                      </button>
+                      <span style={{ fontSize: 12, color: '#b3b3b3', fontWeight: 600 }}>Tự động:</span>
+                      {[
+                        [3, '3s'],
+                        [60, '1p'],
+                        [0, 'Tắt'],
+                      ].map(([sec, label]) => (
+                        <button
+                          key={sec}
+                          className={`chip ${refreshSec === sec ? 'like' : ''}`}
+                          onClick={() => setRefreshSec(sec)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                       <button
                         className="btn-red"
                         style={{ padding: '7px 14px', fontSize: 12 }}
@@ -1678,7 +1760,9 @@ export default function App() {
                       <div className="row-header" style={{ marginTop: 0 }}>
                         <h2>Top 10 Phim Thịnh hành Thời gian thực</h2>
                         {streamData?.updated_at && (
-                          <span style={{ fontSize: 12, color: '#888' }}>Cập nhật: {streamData.updated_at}</span>
+                          <span style={{ fontSize: 12, color: '#888' }}>
+                            Cập nhật: {formatVietnamTime(streamData.updated_at)}
+                          </span>
                         )}
                       </div>
 
@@ -1721,7 +1805,7 @@ export default function App() {
                                   Batch #{b.batch_id} • {b.top_movie}
                                 </b>
                                 <span>
-                                  {b.events_in_window} lượt • {b.processing_ms} ms • {b.processed_at}
+                                  {b.events_in_window} lượt • {b.processing_ms} ms • {formatVietnamTime(b.processed_at)}
                                 </span>
                               </div>
                             ))}
@@ -1832,7 +1916,7 @@ export default function App() {
       {showScrollTop && (
         <button
           className="scroll-top-btn"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onClick={() => smoothScrollToTop(420)}
           title="Cuộn lên đầu trang"
         >
           ↑ Lên đầu

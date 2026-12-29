@@ -54,7 +54,7 @@ class OnboardingBody(BaseModel):
     liked_genres: list[str] = Field(default_factory=list)
     excluded_genres: list[str] = Field(default_factory=list)
     exclude_movie_ids: list[int] = Field(default_factory=list)
-    limit: int = Field(default=8, ge=4, le=16)
+    limit: int = Field(default=18, ge=4, le=24)
 
 
 def db() -> sqlite3.Connection:

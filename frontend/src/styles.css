@@ -1185,9 +1185,16 @@ img {
   transition: all 0.14s ease;
 }
 
-.chip:hover {
+.chip:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.4);
   color: #fff;
+}
+
+.chip:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.06);
+  color: var(--dim);
 }
 
 .chip.like {
@@ -1248,9 +1255,9 @@ img {
   border: 0;
   background: none;
   color: #52525b;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
-  padding: 2px 2px;
+  padding: 2px 1.5px;
   transition: color 0.12s ease, transform 0.12s ease;
 }
 
